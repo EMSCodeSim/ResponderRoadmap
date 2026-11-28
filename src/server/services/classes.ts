@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 20700)
-Total output lines: 1460
-
 import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/server/db";
 import { normalizeGuestRegistration, US_STATES, type RegistrationCustomField } from "@/lib/class-registration";
@@ -572,7 +569,358 @@ export async function getClass(ctx: AuthContext, classId: string) {
     })),
     sections: [
       ...(row.checklistVersion?.sections || []).map((section) => ({
-      id: s…4700 tokens truncated…irementId?: string; results?: Array<{ enrollmentId?: string; requirementId?: string; result?: string; notes?: string; expectedUpdatedAt?: string | null }> },
+      id: section.id,
+      title: section.title,
+      description: section.description,
+      skills: section.requirements.map((requirement) => ({
+        id: requirement.id,
+        title: requirement.title,
+        description: requirement.description,
+        instructions: requirement.instructions,
+        required: requirement.isRequired,
+        evaluationSteps: parseJsonArray(requirement.evaluationStepsJson),
+        criticalFailures: parseJsonArray(requirement.criticalFailuresJson),
+      })),
+      })),
+      ...(row.stations || []).flatMap((station) => station.checklistVersion.sections.map((section) => ({
+        id: section.id,
+        title: `${station.title} · ${section.title}`,
+        description: [station.proctor?.name ? `Proctor: ${station.proctor.name}` : "", section.description].filter(Boolean).join(" · "),
+        skills: section.requirements.map((requirement) => ({
+          id: requirement.id,
+          title: requirement.title,
+          description: requirement.description,
+          instructions: requirement.instructions,
+          required: requirement.isRequired,
+          evaluationSteps: parseJsonArray(requirement.evaluationStepsJson),
+          criticalFailures: parseJsonArray(requirement.criticalFailuresJson),
+        })),
+      }))),
+    ],
+    roster: row.roster.map((enrollment) => ({
+      id: enrollment.id,
+      membershipId: enrollment.membershipId,
+      name: enrollment.membership?.user.name || enrollment.guestName || "Unknown student",
+      rank: enrollment.membership?.rank || null,
+      email: enrollment.membership?.user.email || enrollment.guestEmail || "",
+      isGuest: enrollment.membershipId == null,
+      organization: enrollment.guestOrganization,
+      registeredAt: enrollment.enrolledAt,
+      attendance: enrollment.attendance,
+      writtenScore: enrollment.writtenScore,
+      ccfScore: enrollment.ccfScore,
+      customValues: JSON.parse(enrollment.customValuesJson || "{}"),
+      finalResult: enrollment.finalResult,
+      notes: enrollment.notes,
+      completedAt: enrollment.completedAt,
+      results: enrollment.skillResults.map((result) => ({
+        id: result.id,
+        requirementId: result.requirementId,
+        result: result.result,
+        notes: result.notes,
+        numericScore: result.numericScore,
+        stepResults: parseJsonArray(result.stepResultsJson),
+        evaluatorName: result.evaluator.name,
+        evaluatedAt: result.evaluatedAt,
+        updatedAt: result.updatedAt,
+      })),
+    })),
+  };
+}
+
+function csvCell(value: unknown) {
+  const text = value == null ? "" : String(value);
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+export async function getClassCsvExport(ctx: AuthContext, classId: string) {
+  assertPermission(ctx, "classes.read");
+  if (ctx.role === "COMPANY_OFFICER") throw new HttpError(403, "Company Officer access is limited to assigned-shift records and cannot export official department records.");
+  const detail = await getClass(ctx, classId);
+  if (detail.status !== "COMPLETE") throw new HttpError(409, "Close Training before exporting the official record.");
+  const headers = [
+    "Department","Training ID","Training Title","Category","Start","End","Hours","Location",
+    "Proctors","Member","Rank","Email","Attendance","Final Result","Completed At",
+    "Checklist","Skill","Skill Required","Skill Result","Skill Score","Evaluator","Evaluated At","Skill Notes","Training Notes",
+  ];
+  const department = await prisma.department.findUnique({ where: { id: ctx.departmentId }, select: { name: true } });
+  const rows: string[][] = [];
+  for (const member of detail.roster) {
+    const results = member.results.length ? member.results : [{ requirementId: "", result: "", numericScore: null, notes: "", evaluatorName: "", evaluatedAt: null }];
+    for (const result of results) {
+      const skill = detail.sections.flatMap((section) => section.skills).find((item) => item.id === result.requirementId);
+      rows.push([
+        department?.name || "", detail.id, detail.title, detail.trainingCategory,
+        detail.startsAt?.toISOString() || "", detail.endsAt?.toISOString() || "",
+        String(detail.creditHours || ""), detail.location || "",
+        detail.proctors.map((item) => item.name).join("; "),
+        member.name, member.rank || "", member.email, member.attendance, member.finalResult,
+        member.completedAt?.toISOString() || "", detail.checklistTitle,
+        skill?.title || "", skill?.required ? "YES" : "", result.result || "", result.numericScore == null ? "" : String(result.numericScore),
+        result.evaluatorName || "", result.evaluatedAt?.toISOString() || "", result.notes || "", detail.notes || "",
+      ]);
+    }
+  }
+  return [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+}
+
+export async function getClassExportRecord(ctx: AuthContext, classId: string) {
+  assertPermission(ctx, "classes.read");
+  if (ctx.role === "COMPANY_OFFICER") throw new HttpError(403, "Company Officer access is limited to assigned-shift records and cannot export official department records.");
+  const detail = await getClass(ctx, classId);
+  if (detail.status !== "COMPLETE") throw new HttpError(409, "Close Training before exporting the official record.");
+  const department = await prisma.department.findUnique({ where: { id: ctx.departmentId }, select: { name: true } });
+  return {
+    exportVersion: 1,
+    generatedAt: new Date().toISOString(),
+    department: { name: department?.name || "" },
+    training: detail,
+  };
+}
+
+export async function manageClassRegistration(ctx: AuthContext, classId: string, rawAction: unknown) {
+  assertPermission(ctx, "classes.write");
+  const row = await canAccessClass(ctx, classId);
+  const action = String(rawAction || "").toUpperCase();
+  if (!new Set(["OPEN", "CLOSE", "ROTATE"]).has(action)) throw new HttpError(400, "Invalid registration action.");
+  if (action !== "CLOSE" && !["DRAFT", "ACTIVE"].includes(row.status)) throw new HttpError(409, "A completed or cancelled class cannot accept registrations.");
+  const updated = await prisma.trainingClass.update({
+    where: { id: row.id },
+    data: action === "CLOSE"
+      ? { registrationEnabled: false }
+      : { registrationEnabled: true, registrationToken: action === "ROTATE" || !row.registrationToken ? randomBytes(32).toString("hex") : row.registrationToken },
+  });
+  await writeAudit(ctx, `class.registration.${action.toLowerCase()}`, "TrainingClass", row.id, { enabled: updated.registrationEnabled });
+  return getClass(ctx, row.id);
+}
+
+async function findRegistrationClass(token: string) {
+  if (!/^[a-f0-9]{64}$/.test(token)) throw new HttpError(404, "Registration link not found.");
+  const row = await prisma.trainingClass.findUnique({
+    where: { registrationToken: token },
+    select: { id: true, departmentId: true, title: true, startsAt: true, location: true, status: true, registrationEnabled: true, customFieldsJson: true },
+  });
+  if (!row) throw new HttpError(404, "Registration link not found.");
+  return row;
+}
+
+export async function getPublicClassRegistration(token: string) {
+  const row = await findRegistrationClass(token);
+  const customFields = (JSON.parse(row.customFieldsJson || "[]") as RegistrationCustomField[]).filter((field) => field.appliesTo === "ROSTER");
+  return { title: row.title, startsAt: row.startsAt, location: row.location, open: row.registrationEnabled && ["DRAFT", "ACTIVE"].includes(row.status), customFields };
+}
+
+async function enforceRegistrationRateLimit(token: string, source: string) {
+  const windowMs = 15 * 60 * 1000;
+  const windowStart = new Date(Math.floor(Date.now() / windowMs) * windowMs);
+  const key = createHash("sha256").update(`${token}:${source || "unknown"}:${windowStart.toISOString()}`).digest("hex");
+  const counter = await prisma.registrationRateLimit.upsert({
+    where: { key }, create: { key, windowStart, count: 1 }, update: { count: { increment: 1 } }, select: { count: true },
+  });
+  if (counter.count > 8) throw new HttpError(429, "Too many registration attempts. Wait a few minutes and try again.");
+}
+
+export async function registerGuestStudent(token: string, raw: unknown, source = "unknown") {
+  await enforceRegistrationRateLimit(token, source);
+  const registrationClass = await findRegistrationClass(token);
+  const customFields = (JSON.parse(registrationClass.customFieldsJson || "[]") as RegistrationCustomField[]).filter((field) => field.appliesTo === "ROSTER");
+  const input = normalizeGuestRegistration(raw, customFields);
+  const enrollment = await prisma.$transaction(async (tx) => {
+    const row = await tx.trainingClass.findUnique({ where: { registrationToken: token }, select: { id: true, departmentId: true, status: true, registrationEnabled: true } });
+    if (!row || !/^[a-f0-9]{64}$/.test(token)) throw new HttpError(404, "Registration link not found.");
+    if (!row.registrationEnabled || !["DRAFT", "ACTIVE"].includes(row.status)) throw new HttpError(409, "Registration is closed for this class.");
+    const rosterCount = await tx.trainingClassEnrollment.count({ where: { classId: row.id } });
+    if (rosterCount >= 250) throw new HttpError(409, "Registration is full. Contact the instructor.");
+    const existing = await tx.trainingClassEnrollment.findFirst({
+      where: { classId: row.id, OR: [{ guestEmail: input.email }, { membership: { user: { email: input.email } } }] }, select: { id: true },
+    });
+    if (existing) throw new HttpError(409, "This email is already on the class roster.");
+    const departmentMember = await tx.departmentMembership.findFirst({
+      where: { departmentId: row.departmentId, status: "ACTIVE", user: { email: input.email } },
+      select: { id: true },
+    });
+    const created = await tx.trainingClassEnrollment.create({
+      data: departmentMember
+        ? { classId: row.id, membershipId: departmentMember.id, customValuesJson: JSON.stringify(input.customValues) }
+        : { classId: row.id, guestName: input.name, guestEmail: input.email, guestOrganization: input.organization, customValuesJson: JSON.stringify(input.customValues) },
+    });
+    return { id: created.id, classId: row.id, departmentId: row.departmentId, matchedMember: Boolean(departmentMember) };
+  }).catch((error: unknown) => {
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") throw new HttpError(409, "This email is already on the class roster.");
+    throw error;
+  });
+  await writeActivity(enrollment.departmentId, "CLASS_GUEST_REGISTERED", { referenceId: enrollment.classId, metadata: { enrollmentId: enrollment.id, source: "CLASS_QR", accountCreated: false, matchedDepartmentMember: enrollment.matchedMember } });
+  return { registered: true };
+}
+
+export async function registerDepartmentMember(ctx: AuthContext, token: string) {
+  const row = await findRegistrationClass(token);
+  if (row.departmentId !== ctx.departmentId) {
+    throw new HttpError(403, "This class belongs to another department.");
+  }
+  if (!row.registrationEnabled || !["DRAFT", "ACTIVE"].includes(row.status)) {
+    throw new HttpError(409, "Registration is closed for this class.");
+  }
+
+  const enrollment = await prisma.$transaction(async (tx) => {
+    const membership = await tx.departmentMembership.findFirst({
+      where: { id: ctx.membershipId, userId: ctx.userId, departmentId: ctx.departmentId, status: "ACTIVE" },
+      select: { id: true },
+    });
+    if (!membership) throw new HttpError(403, "Your active department membership could not be verified.");
+
+    const existing = await tx.trainingClassEnrollment.findFirst({
+      where: { classId: row.id, membershipId: membership.id },
+      select: { id: true },
+    });
+    if (existing) return { id: existing.id, alreadyRegistered: true };
+
+    const rosterCount = await tx.trainingClassEnrollment.count({ where: { classId: row.id } });
+    if (rosterCount >= 250) throw new HttpError(409, "Registration is full. Contact the instructor.");
+
+    const created = await tx.trainingClassEnrollment.create({
+      data: { classId: row.id, membershipId: membership.id },
+      select: { id: true },
+    });
+    return { id: created.id, alreadyRegistered: false };
+  }).catch((error: unknown) => {
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      return { id: "", alreadyRegistered: true };
+    }
+    throw error;
+  });
+
+  if (!enrollment.alreadyRegistered) {
+    await writeActivity(ctx.departmentId, "CLASS_MEMBER_REGISTERED", {
+      referenceId: row.id,
+      userId: ctx.userId,
+      metadata: { enrollmentId: enrollment.id, source: "CLASS_QR_APP", membershipId: ctx.membershipId, memberName: ctx.name },
+    });
+  }
+  return {
+    registered: true,
+    alreadyRegistered: enrollment.alreadyRegistered,
+    classId: row.id,
+    title: row.title,
+    startsAt: row.startsAt,
+    location: row.location,
+  };
+}
+
+async function recalculateEnrollment(enrollmentId: string) {
+  const enrollment = await prisma.trainingClassEnrollment.findUnique({
+    where: { id: enrollmentId },
+    include: {
+      class: { include: { checklistVersion: { include: { sections: { include: { requirements: true } } } } } },
+      skillResults: true,
+    },
+  });
+  if (!enrollment) return;
+  const stations = await prisma.trainingClassStation.findMany({
+    where: { classId: enrollment.classId },
+    include: { checklistVersion: { include: { sections: { include: { requirements: true } } } } },
+  });
+  const required = [
+    ...enrollment.class.checklistVersion.sections.flatMap((section) => section.requirements),
+    ...stations.flatMap((station) => station.checklistVersion.sections.flatMap((section) => section.requirements)),
+  ].filter((item) => item.isRequired);
+  const byRequirement = new Map(enrollment.skillResults.map((item) => [item.requirementId, item.result]));
+  const gradingConfig = parseJsonObject(enrollment.class.gradingConfigJson);
+  const customFields = JSON.parse(enrollment.class.customFieldsJson || "[]") as Array<{
+    id: string; type: string; required?: boolean; appliesTo?: string;
+  }>;
+  const customValues = JSON.parse(enrollment.customValuesJson || "{}") as Record<string, unknown>;
+  const finalResult = calculateTrainingSheetFinalResult({
+    attendance: enrollment.attendance,
+    requiredSkillResults: required.map((item) => byRequirement.get(item.id) || "NOT_EVALUATED"),
+    observedSkillResults: enrollment.skillResults.map((item) => item.result),
+    customFields,
+    customValues,
+    writtenTestEnabled: gradingConfig.writtenTestEnabled === true,
+    writtenTestPassPercent: gradingConfig.writtenTestPassPercent == null ? null : Number(gradingConfig.writtenTestPassPercent),
+    writtenScore: enrollment.writtenScore,
+    ccfEnabled: gradingConfig.ccfEnabled === true,
+    ccfPassPercent: gradingConfig.ccfPassPercent == null ? null : Number(gradingConfig.ccfPassPercent),
+    ccfScore: enrollment.ccfScore,
+  });
+  await prisma.trainingClassEnrollment.update({
+    where: { id: enrollment.id },
+    data: { finalResult, completedAt: finalResult === "PENDING" ? null : new Date() },
+  });
+}
+
+export async function recordSkillResult(
+  ctx: AuthContext,
+  classId: string,
+  enrollmentId: string,
+  requirementId: string,
+  input: { result?: string; notes?: string; stepResults?: unknown[]; numericScore?: number | null },
+) {
+  assertPermission(ctx, "classes.proctor");
+  await assertApprovedEvaluator(ctx);
+  const classRow = await canAccessClass(ctx, classId);
+  if (classRow.status === "COMPLETE" || classRow.status === "CANCELLED") {
+    throw new HttpError(409, "This class is closed for check-off.");
+  }
+  const enrollment = await prisma.trainingClassEnrollment.findFirst({ where: { id: enrollmentId, classId } });
+  if (!enrollment) throw new HttpError(404, "Student is not on this class roster.");
+  if (!classRow.checklistVersionId) throw new HttpError(409, "This training record does not use a skills checklist.");
+  const requirement = await prisma.taskBookRequirement.findFirst({
+    where: { id: requirementId, section: { versionId: { in: [classRow.checklistVersionId, ...(await prisma.trainingClassStation.findMany({ where: { classId }, select: { checklistVersionId: true } })).map((station) => station.checklistVersionId)] } } },
+    select: { id: true, section: { select: { versionId: true } } },
+  });
+  if (!requirement) throw new HttpError(404, "Skill is not part of this class checklist.");
+  const station = await prisma.trainingClassStation.findFirst({ where: { classId, checklistVersionId: requirement.section.versionId }, select: { proctorUserId: true, title: true } });
+  if (station?.proctorUserId && station.proctorUserId !== ctx.userId && !canOverrideStationProctor(ctx)) throw new HttpError(403, `Only the assigned proctor for ${station.title} can grade this station.`);
+  const result = input.result?.trim().toUpperCase() || "NOT_EVALUATED";
+  if (!RESULT_VALUES.has(result)) throw new HttpError(400, "Invalid skill result.");
+  if ((result === "NEEDS_REMEDIATION" || result === "FAIL") && !input.notes?.trim()) {
+    throw new HttpError(400, "Explain what the student must correct.");
+  }
+  if (input.numericScore != null && (!Number.isFinite(input.numericScore) || input.numericScore < 0 || input.numericScore > 100)) {
+    throw new HttpError(400, "Skill score must be between 0 and 100.");
+  }
+  const previousResult = await prisma.trainingClassSkillResult.findUnique({
+    where: { enrollmentId_requirementId: { enrollmentId, requirementId } },
+    select: { result: true },
+  });
+  const recorded = await prisma.trainingClassSkillResult.upsert({
+    where: { enrollmentId_requirementId: { enrollmentId, requirementId } },
+    create: {
+      enrollmentId,
+      requirementId,
+      result,
+      notes: input.notes?.trim().slice(0, 4000) || "",
+      numericScore: input.numericScore ?? null,
+      stepResultsJson: JSON.stringify(Array.isArray(input.stepResults) ? input.stepResults : []),
+      evaluatorId: ctx.userId,
+    },
+    update: {
+      result,
+      notes: input.notes?.trim().slice(0, 4000) || "",
+      numericScore: input.numericScore ?? null,
+      stepResultsJson: JSON.stringify(Array.isArray(input.stepResults) ? input.stepResults : []),
+      evaluatorId: ctx.userId,
+      evaluatedAt: new Date(),
+    },
+  });
+  await recalculateEnrollment(enrollment.id);
+  await writeAudit(ctx, "class.skill_result.recorded", "TrainingClassSkillResult", recorded.id, {
+    classId,
+    enrollmentId,
+    requirementId,
+    result,
+    numericScore: input.numericScore ?? null,
+    priorResult: previousResult?.result || null,
+  });
+  return getClass(ctx, classId);
+}
+
+/** Record individually selected results for one skill in a single class-roster submission. */
+export async function recordSkillResultsBatch(
+  ctx: AuthContext,
+  classId: string,
+  input: { requirementId?: string; results?: Array<{ enrollmentId?: string; requirementId?: string; result?: string; notes?: string; expectedUpdatedAt?: string | null }> },
 ) {
   assertPermission(ctx, "classes.proctor");
   await assertApprovedEvaluator(ctx);
