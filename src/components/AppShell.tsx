@@ -91,7 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-canvas md:flex">
-      <div className="sticky top-0 z-30 flex items-center justify-between bg-navy-900 px-4 py-3 text-white shadow-md md:hidden">
+      <div className="sticky top-0 z-30 flex items-center justify-between bg-navy-900 px-4 py-3 text-white shadow-md md:hidden print:hidden">
         <Link href="/dashboard" className="flex min-w-0 items-center gap-2" onClick={() => setOpen(false)}>
           <BrandMark size={36} />
           <span className="min-w-0">
@@ -103,8 +103,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {open ? <X size={22} /> : <Menu size={22} />}
         </button>
       </div>
-      {open ? <button className="fixed inset-0 z-30 bg-navy-950/55 md:hidden" onClick={() => setOpen(false)} aria-label="Close navigation" /> : null}
-      <aside className={cx("z-40 flex w-[min(20rem,88vw)] shrink-0 flex-col bg-navy-900 text-white shadow-xl md:sticky md:top-0 md:h-screen md:w-72 md:shadow-none", open ? "fixed inset-y-0 left-0" : "hidden md:flex")}>
+      {open ? <button className="fixed inset-0 z-30 bg-navy-950/55 md:hidden print:hidden" onClick={() => setOpen(false)} aria-label="Close navigation" /> : null}
+      <aside className={cx("z-40 flex w-[min(20rem,88vw)] shrink-0 flex-col bg-navy-900 text-white shadow-xl md:sticky md:top-0 md:h-screen md:w-72 md:shadow-none print:hidden", open ? "fixed inset-y-0 left-0" : "hidden md:flex")}>
         <div className="flex items-center gap-3 border-b border-white/10 px-5 py-5">
           <BrandMark size={44} />
           <div className="min-w-0 flex-1">

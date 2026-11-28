@@ -112,7 +112,7 @@ export async function requireDepartmentSession(session: SessionPayload | null): 
     (error as Error & { status: number }).status = 403;
     throw error;
   }
-  const membership = await prisma.departmentMembership.findFirst({ where: { id: session.membershipId, userId: session.userId, departmentId: session.departmentId, status: "ACTIVE" }, select: { role: true, rank: true, department: { select: { name: true } } } });
+  const membership = await prisma.departmentMembership.findFirst({ where: { id: session.membershipId, userId: session.userId, departmentId: session.departmentId, status: "ACTIVE" }, select: { role: true, rank: true, shift: true, department: { select: { name: true } } } });
   if (!membership) { const error = new Error("Department membership is no longer active."); (error as Error & { status: number }).status = 403; throw error; }
   return {
     userId: session.userId,
@@ -123,5 +123,6 @@ export async function requireDepartmentSession(session: SessionPayload | null): 
     membershipId: session.membershipId,
     role: membership.role as Role,
     rank: membership.rank,
+    shift: membership.shift,
   };
 }

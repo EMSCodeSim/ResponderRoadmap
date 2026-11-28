@@ -38,6 +38,13 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "classes.read",
     "classes.proctor",
   ],
+  COMPANY_OFFICER: [
+    "dashboard.read",
+    "members.read",
+    "taskbooks.read",
+    "classes.read",
+    "credentials.read",
+  ],
   TRAINING_OFFICER: [
     "dashboard.read",
     "members.read",
@@ -93,10 +100,21 @@ export type AuthContext = {
   membershipId: string;
   role: Role;
   rank: string | null;
+  shift?: string | null;
 };
 
 export function hasPermission(role: Role, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
+}
+
+/** Read-only, server-backed preview of the permissions enforced by hasPermission. */
+export function rolePermissionPreview(ctx: AuthContext) {
+  assertPermission(ctx, "members.read");
+  return Object.entries(ROLE_PERMISSIONS).map(([role, permissions]) => ({
+    role: role as Role,
+    label: role.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+    permissions: [...permissions],
+  }));
 }
 
 /** Open Record is available to assigned members, evaluators, and training leadership. */

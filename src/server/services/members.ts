@@ -5,7 +5,7 @@ import { assertPermission, hasPermission, type AuthContext } from "@/server/perm
 import { credentialStatus, worstCredentialHealth, type CredentialHealth } from "@/lib/dates";
 import { computeAssignmentProgress } from "@/lib/progress";
 import { memberOperationalStatus } from "@/lib/member-status";
-import type { Role, MembershipStatus } from "@/lib/constants";
+import { ROLES, type Role, type MembershipStatus } from "@/lib/constants";
 import { notifyUser } from "@/server/services/inbox";
 
 function includeMember() {
@@ -153,8 +153,11 @@ export async function listMembers(
   } = {},
 ) {
   assertPermission(ctx, "members.read");
+  if (ctx.role === "COMPANY_OFFICER" && !ctx.shift?.trim()) {
+    throw new HttpError(403, "A Company Officer must have an assigned shift to view crew records.");
+  }
   const memberships = await prisma.departmentMembership.findMany({
-    where: { departmentId: ctx.departmentId },
+    where: { departmentId: ctx.departmentId, ...(ctx.role === "COMPANY_OFFICER" ? { shift: ctx.shift, status: "ACTIVE" } : {}) },
     include: includeMember(),
     orderBy: { user: { name: "asc" } },
   });
@@ -249,9 +252,12 @@ export async function getMember(ctx: AuthContext, membershipId: string) {
     throw new HttpError(403, "You can only view your own profile.");
   }
   if (ctx.role !== "MEMBER") assertPermission(ctx, "members.read");
+  if (ctx.role === "COMPANY_OFFICER" && !ctx.shift?.trim()) {
+    throw new HttpError(403, "A Company Officer must have an assigned shift to view crew records.");
+  }
 
   const membership = await prisma.departmentMembership.findFirst({
-    where: { id: membershipId, departmentId: ctx.departmentId },
+    where: { id: membershipId, departmentId: ctx.departmentId, ...(ctx.role === "COMPANY_OFFICER" ? { shift: ctx.shift } : {}) },
     include: {
       user: true,
       notes: { include: { author: true }, orderBy: { createdAt: "desc" } },
@@ -400,6 +406,187 @@ export async function getMember(ctx: AuthContext, membershipId: string) {
   };
 }
 
+type TrainingCredit = { category: string; hours: number };
+
+function parseTrainingCredits(raw: string): { credits: TrainingCredit[]; malformed: boolean } {
+  try {
+    const parsed: unknown = JSON.parse(raw || "[]");
+    if (!Array.isArray(parsed)) return { credits: [], malformed: true };
+    const credits: TrainingCredit[] = [];
+    for (const value of parsed) {
+      if (!value || typeof value !== "object") return { credits: [], malformed: true };
+      const item = value as Record<string, unknown>;
+      if (typeof item.category !== "string" || !item.category.trim() || typeof item.hours !== "number" || !Number.isFinite(item.hours) || item.hours < 0) {
+        return { credits: [], malformed: true };
+      }
+      if (item.hours > 0) credits.push({ category: item.category.trim(), hours: Math.round(item.hours * 100) / 100 });
+    }
+    return { credits, malformed: false };
+  } catch {
+    return { credits: [], malformed: true };
+  }
+}
+
+/** Paginated, department-scoped transcript for the web member profile. */
+export async function getMemberTrainingHistory(
+  ctx: AuthContext,
+  membershipId: string,
+  filters: { start?: string; end?: string; cursor?: string; limit?: string } = {},
+) {
+  if (ctx.role === "MEMBER" && ctx.membershipId !== membershipId) throw new HttpError(403, "You can only view your own training history.");
+  if (ctx.role !== "MEMBER") assertPermission(ctx, "members.read");
+  if (ctx.role === "COMPANY_OFFICER" && !ctx.shift?.trim()) throw new HttpError(403, "A Company Officer must have an assigned shift to view crew records.");
+
+  const member = await prisma.departmentMembership.findFirst({
+    where: { id: membershipId, departmentId: ctx.departmentId, ...(ctx.role === "COMPANY_OFFICER" ? { shift: ctx.shift } : {}) },
+    select: { id: true, rank: true, position: true, user: { select: { name: true } }, department: { select: { name: true } } },
+  });
+  if (!member) throw new HttpError(404, "Member not found.");
+
+  const date = (value: string | undefined, end = false) => {
+    if (!value) return undefined;
+    const result = new Date(value);
+    if (Number.isNaN(result.getTime())) throw new HttpError(400, "Choose valid transcript dates.");
+    if (end && /^\d{4}-\d{2}-\d{2}$/.test(value)) result.setUTCHours(23, 59, 59, 999);
+    return result;
+  };
+  const start = date(filters.start);
+  const end = date(filters.end, true);
+  if (start && end && start > end) throw new HttpError(400, "The start date must be before the end date.");
+  const limit = Math.min(100, Math.max(1, Number.parseInt(filters.limit || "50", 10) || 50));
+  const where = {
+    departmentId: ctx.departmentId,
+    status: "COMPLETE",
+    ...(start || end ? { startsAt: { ...(start ? { gte: start } : {}), ...(end ? { lte: end } : {}) } } : {}),
+    roster: { some: { membershipId, attendance: "PRESENT" } },
+  };
+  const [recoveryItems, ceComponents, expectationProfiles] = await Promise.all([
+    prisma.trainingRecoveryItem.findMany({ where: { departmentId: ctx.departmentId, expiresAt: { gt: new Date() }, entityType: "TRAINING_SHEET" }, select: { entityId: true } }),
+    prisma.trainingSheetComponentTemplate.findMany({ where: { departmentId: ctx.departmentId, kind: "EMS_CE_LIST", archived: false }, select: { name: true, dataJson: true } }),
+    prisma.trainingExpectation.findMany({ where: { departmentId: ctx.departmentId, active: true }, select: { name: true, matchRanksJson: true, matchPositionsJson: true, annualHoursJson: true } }),
+  ]);
+  const removedIds = recoveryItems.map((item) => item.entityId);
+  const activeExpectations = expectationProfiles.filter((profile) => {
+    try {
+      const ranks = JSON.parse(profile.matchRanksJson) as string[];
+      const positions = JSON.parse(profile.matchPositionsJson) as string[];
+      if (!Array.isArray(ranks) || !Array.isArray(positions)) return false;
+      const rankMatches = !ranks.length || (member.rank != null && ranks.some((value) => value.toUpperCase() === member.rank?.toUpperCase()));
+      const positionMatches = !positions.length || (member.position != null && positions.some((value) => value.toUpperCase() === member.position?.toUpperCase()));
+      return rankMatches && positionMatches;
+    } catch { return false; }
+  });
+  const isFullCalendarYear = Boolean(start && end && start.getUTCMonth() === 0 && start.getUTCDate() === 1 && end.getUTCMonth() === 11 && end.getUTCDate() === 31 && start.getUTCFullYear() === end.getUTCFullYear());
+  const requirementHours = isFullCalendarYear && activeExpectations.length === 1 ? (() => {
+    try {
+      const parsed = JSON.parse(activeExpectations[0].annualHoursJson) as Record<string, unknown>;
+      return Object.entries(parsed).reduce<Record<string, number>>((result, [category, amount]) => {
+        const number = Number(amount);
+        if (Number.isFinite(number) && number > 0) result[category.toUpperCase()] = number;
+        return result;
+      }, {});
+    } catch { return {}; }
+  })() : null;
+
+  const summaryRows = await prisma.trainingClass.findMany({
+    where: { ...where, ...(removedIds.length ? { id: { notIn: removedIds } } : {}) },
+    select: { id: true, title: true, startsAt: true, endsAt: true, creditHours: true, trainingCategory: true, ceCreditsJson: true },
+    orderBy: [{ startsAt: "desc" }, { id: "desc" }],
+  });
+  const discrepancies: Array<{ classId: string; title: string; message: string }> = [];
+  const summaries = summaryRows.map((row) => {
+    const elapsedHours = row.endsAt ? Math.max(0, (row.endsAt.getTime() - row.startsAt.getTime()) / 3_600_000) : 0;
+    const hours = Math.round((row.creditHours > 0 ? row.creditHours : elapsedHours) * 100) / 100;
+    const parsed = parseTrainingCredits(row.ceCreditsJson);
+    const allocated = parsed.credits.reduce((sum, item) => sum + item.hours, 0);
+    let ceCredits = parsed.credits;
+    if (parsed.malformed) {
+      discrepancies.push({ classId: row.id, title: row.title, message: "Historical CE allocation is malformed; no CE credit was included." });
+      ceCredits = [];
+    } else if (allocated > hours + 0.001) {
+      discrepancies.push({ classId: row.id, title: row.title, message: "Historical CE allocation exceeds eligible class hours; no CE credit was included." });
+      ceCredits = [];
+    }
+    return { ...row, hours, ceCredits };
+  });
+  const validCursor = filters.cursor && summaries.some((row) => row.id === filters.cursor) ? filters.cursor : undefined;
+  const pageRows = await prisma.trainingClass.findMany({
+    where: { ...where, ...(removedIds.length ? { id: { notIn: removedIds } } : {}) },
+    ...(validCursor ? { cursor: { id: validCursor }, skip: 1 } : {}),
+    take: limit + 1,
+    select: { id: true, title: true, startsAt: true, endsAt: true, creditHours: true, trainingCategory: true, ceCreditsJson: true,
+      createdBy: { select: { name: true } }, proctors: { include: { user: { select: { name: true } } } },
+      roster: { where: { membershipId, attendance: "PRESENT" }, select: { attendance: true, finalResult: true, writtenScore: true, ccfScore: true,
+        skillResults: { include: { requirement: { select: { title: true } }, evaluator: { select: { name: true } } } } } },
+    },
+    orderBy: [{ startsAt: "desc" }, { id: "desc" }],
+  });
+  const hasMore = pageRows.length > limit;
+  const page = (hasMore ? pageRows.slice(0, limit) : pageRows).map((row) => {
+    const summary = summaries.find((item) => item.id === row.id);
+    const attendance = row.roster[0];
+    return {
+      id: row.id, title: row.title, date: row.startsAt, trainingCategory: row.trainingCategory,
+      hours: summary?.hours ?? 0, ceCredits: summary?.ceCredits ?? [],
+      instructors: [...new Set(row.proctors.map((item) => item.user.name).filter(Boolean))].join(", ") || row.createdBy.name,
+      attendance: attendance?.attendance || "PRESENT", finalResult: attendance?.finalResult || null,
+      writtenScore: attendance?.writtenScore ?? null, ccfScore: attendance?.ccfScore ?? null,
+      evaluations: attendance?.skillResults.map((result) => ({ title: result.requirement.title, result: result.result, evaluator: result.evaluator.name, evaluatedAt: result.evaluatedAt })) ?? [],
+    };
+  });
+  const trainingHours = summaries.reduce((sum, row) => sum + row.hours, 0);
+  const ceByCategory = new Map<string, number>();
+  const hoursByTrainingCategory = new Map<string, number>();
+  const classCountByCeCategory = new Map<string, number>();
+  for (const row of summaries) {
+    const trainingCategoryKey = row.trainingCategory.trim().toUpperCase();
+    hoursByTrainingCategory.set(trainingCategoryKey, (hoursByTrainingCategory.get(trainingCategoryKey) || 0) + row.hours);
+    for (const allocation of row.ceCredits) {
+      ceByCategory.set(allocation.category, (ceByCategory.get(allocation.category) || 0) + allocation.hours);
+      classCountByCeCategory.set(allocation.category, (classCountByCeCategory.get(allocation.category) || 0) + 1);
+    }
+  }
+  const ceGroups = ceComponents.flatMap((component) => {
+    try {
+      const data = JSON.parse(component.dataJson) as { ceGroups?: Array<{ name?: string; categories?: string[] }> };
+      return (data.ceGroups || []).map((group) => ({ name: group.name || component.name, categories: group.categories || [] }));
+    } catch { return []; }
+  });
+  const ceCategoryTotals = [...ceByCategory].map(([category, hours]) => ({ category, hours: Math.round(hours * 100) / 100, classes: classCountByCeCategory.get(category) || 0 }));
+  const groupsForCategory = new Map<string, string[]>();
+  for (const group of ceGroups) for (const category of group.categories) groupsForCategory.set(category, [...(groupsForCategory.get(category) || []), group.name]);
+  const ceGroupTotalsMap = new Map<string, number>();
+  for (const group of ceGroups) if (!ceGroupTotalsMap.has(group.name)) ceGroupTotalsMap.set(group.name, 0);
+  for (const [category, hours] of ceByCategory) {
+    const directGroups = groupsForCategory.get(category) || [];
+    const groupNames = [...new Set(directGroups.length ? directGroups : ceGroups.filter((group) => {
+      const prefix = `${group.name} — `;
+      return category.startsWith(prefix) && group.categories.includes(category.slice(prefix.length));
+    }).map((group) => group.name))];
+    const bucket = groupNames.length === 1 ? groupNames[0] : groupNames.length > 1 ? "Ambiguous current group mapping" : "Unmapped historical categories";
+    ceGroupTotalsMap.set(bucket, (ceGroupTotalsMap.get(bucket) || 0) + hours);
+  }
+  const ceGroupTotals = [...ceGroupTotalsMap].map(([name, hours]) => ({ name, hours: Math.round(hours * 100) / 100 }));
+  const requiredHours = requirementHours ? Object.values(requirementHours).reduce((sum, hours) => sum + hours, 0) : null;
+  const earnedRequiredHours = requirementHours ? Object.keys(requirementHours).reduce((sum, category) => sum + (hoursByTrainingCategory.get(category) || 0), 0) : 0;
+
+  return {
+    departmentName: member.department.name, memberName: member.user.name,
+    records: page, nextCursor: hasMore ? page.at(-1)?.id ?? null : null,
+    summary: {
+      totalTrainingHours: Math.round(trainingHours * 100) / 100,
+      totalCeHours: Math.round([...ceByCategory.values()].reduce((sum, hours) => sum + hours, 0) * 100) / 100,
+      completedClasses: summaries.length,
+      byTrainingCategory: [...hoursByTrainingCategory].map(([category, hours]) => ({ category, hours: Math.round(hours * 100) / 100 })),
+      byCeGroup: ceGroupTotals,
+      byCeCategory: ceCategoryTotals,
+      requiredHours,
+      remainingHours: requiredHours == null ? null : Math.max(0, Math.round((requiredHours - earnedRequiredHours) * 100) / 100),
+    },
+    discrepancies,
+  };
+}
+
 export async function updateMember(
   ctx: AuthContext,
   membershipId: string,
@@ -414,6 +601,7 @@ export async function updateMember(
   },
 ) {
   assertPermission(ctx, "members.write");
+  if (input.role !== undefined && !ROLES.includes(input.role)) throw new HttpError(400, "Choose a valid department role.");
   const membership = await prisma.departmentMembership.findFirst({
     where: { id: membershipId, departmentId: ctx.departmentId },
   });

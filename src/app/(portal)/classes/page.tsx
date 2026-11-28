@@ -38,6 +38,7 @@ type CEGroup = { id: string; name: string; categories: string[] };
 type TrainingComponent = { id: string; kind: "GRADING" | "EMS_CE_LIST"; name: string; data: { ceGroups?: CEGroup[]; ceCredits?: CEAllocation[] } };
 
 type Setup = {
+  canCreate?: boolean;
   checklists: Array<{ id: string; title: string; version: string; skillCount: number }>;
   members: Array<{ id: string; name: string; rank: string | null }>;
   proctors: Array<{ userId: string; name: string; role: string }>;
@@ -141,7 +142,7 @@ export default function ClassesPage() {
   useEffect(() => {
     if (!setup || quickAddOpened.current) return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get("quick") !== "1" && params.get("mode") !== "class") return;
+    if ((!setup.canCreate) || (params.get("quick") !== "1" && params.get("mode") !== "class")) return;
     quickAddOpened.current = true;
     openTraining(params.get("quick") === "1");
   }, [setup]);
@@ -282,6 +283,7 @@ export default function ClassesPage() {
   }
 
   function openTraining(quick = false) {
+    if (!setup?.canCreate) return;
     const currentUser = setup?.proctors.find((item) => item.role === "TRAINING_OFFICER" || item.role === "DEPARTMENT_ADMINISTRATOR" || item.role === "INSTRUCTOR" || item.role === "EVALUATOR");
     setQuickMode(quick);
     setEmsCeMode(false);
@@ -377,16 +379,16 @@ export default function ClassesPage() {
         description="Create, continue, review, and complete department Training Sheets using the same clear library format as Task Books."
       />
       <Flash message={error} tone="danger" />
-      {setup ? <button type="button" onClick={() => openTraining(true)} className="fixed bottom-20 right-4 z-40 flex min-h-14 items-center rounded-full bg-fire px-5 text-sm font-bold text-white shadow-lg md:hidden" aria-label="Create quick training sheet">+ Quick training</button> : null}
+      {setup?.canCreate ? <button type="button" onClick={() => openTraining(true)} className="fixed bottom-20 right-4 z-40 flex min-h-14 items-center rounded-full bg-fire px-5 text-sm font-bold text-white shadow-lg md:hidden" aria-label="Create quick training sheet">+ Quick training</button> : null}
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="Training Sheet library summary">
         <div className="rounded-lg border border-navy-200 bg-white p-3"><div className="text-xs text-navy-600">Training Sheets</div><div className="text-xl font-bold text-navy-900">{rows.length}</div></div>
         <div className="rounded-lg border border-navy-200 bg-white p-3"><div className="text-xs text-navy-600">Open</div><div className="text-xl font-bold text-navy-900">{openSheetCount}</div><div className="text-xs text-navy-500">Draft or in progress</div></div>
         <div className="col-span-2 rounded-lg border border-navy-200 bg-white p-3 sm:col-span-1"><div className="text-xs text-navy-600">Need action</div><div className={`text-xl font-bold ${actionNeededCount ? "text-amber-700" : "text-navy-900"}`}>{actionNeededCount}</div><div className="text-xs text-navy-500">Closeout, approval, or RMS</div></div>
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        {setup ? <Button onClick={() => openTraining(false)}>Create Training Sheet</Button> : null}
-        {setup ? <div className="flex flex-wrap items-center gap-2"><Select aria-label="Select FireOpsSim drill" value={fireOpsId} onChange={e => setFireOpsId(e.target.value)}><option value="">Choose FireOpsSim drill…</option>{fireOpsCatalog.drills.map(d => <option key={d.id} value={d.id}>{d.title}</option>)}</Select><Button disabled={!fireOpsId || !fireOpsReady} onClick={() => importFireOps(fireOpsId)}>Import drill</Button></div> : null}
-        <Link href="/training-sheet-templates" className="inline-flex min-h-11 items-center rounded-md border border-navy-200 px-4 text-sm font-semibold text-navy-900">Manage templates</Link>
+        {setup?.canCreate ? <Button onClick={() => openTraining(false)}>Create Training Sheet</Button> : null}
+        {setup?.canCreate ? <div className="flex flex-wrap items-center gap-2"><Select aria-label="Select FireOpsSim drill" value={fireOpsId} onChange={e => setFireOpsId(e.target.value)}><option value="">Choose FireOpsSim drill…</option>{fireOpsCatalog.drills.map(d => <option key={d.id} value={d.id}>{d.title}</option>)}</Select><Button disabled={!fireOpsId || !fireOpsReady} onClick={() => importFireOps(fireOpsId)}>Import drill</Button></div> : null}
+        {setup?.canCreate ? <Link href="/training-sheet-templates" className="inline-flex min-h-11 items-center rounded-md border border-navy-200 px-4 text-sm font-semibold text-navy-900">Manage templates</Link> : null}
       </div>
       <div className="mb-5 grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(240px,1fr)_190px_210px]">
         <Input aria-label="Search training events" placeholder="Search class or training sheet…" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -406,7 +408,7 @@ export default function ClassesPage() {
       <div className="mb-2 text-xs text-navy-600" aria-live="polite">Showing {visibleRows.length} of {rows.length} Training Sheets</div>
       <p className="mb-3 text-xs text-navy-600">Training completed, instructor approved, and entered into RMS are separate milestones. Only the RMS entry confirms the department’s official RMS record.</p>
       {rows.length === 0 ? (
-        <EmptyState title="Create your first Training Sheet" body="Start a class, drill, or attendance record. Add a checklist only when skills need to be evaluated." action={setup ? <Button onClick={() => openTraining(false)}>Create Training Sheet</Button> : undefined} />
+        <EmptyState title={setup?.canCreate ? "Create your first Training Sheet" : "No Training Sheets yet"} body={setup?.canCreate ? "Start a class, drill, or attendance record. Add a checklist only when skills need to be evaluated." : "No Training Sheets are available for your assigned shift."} action={setup?.canCreate ? <Button onClick={() => openTraining(false)}>Create Training Sheet</Button> : undefined} />
       ) : visibleRows.length === 0 ? (
         <EmptyState title="No matching Training Sheets" body="Try a different search or status filter." action={<Button variant="secondary" onClick={() => { setSearch(""); setSheetFilter("all"); }}>Clear filters</Button>} />
       ) : (

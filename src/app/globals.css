@@ -303,6 +303,11 @@ button[class*="bg-navy-900"] *,
   nav, .no-print { display: none !important; }
   body { background: #fff; }
   main { padding: 0 !important; }
+  #member-transcript-print { color: #111; font-size: 9pt; }
+  #member-transcript-print a { color: #111 !important; text-decoration: none !important; }
+  #member-transcript-print table { font-size: 8.5pt; }
+  #member-transcript-print th { border-bottom: 1px solid #555; }
+  #member-transcript-print .rounded-lg { border-color: #999; box-shadow: none; }
   .print-page {
     display: block !important;
     break-after: page;

@@ -7,17 +7,10 @@ const page = readFileSync(
   "utf8",
 );
 
-describe("Admin credential expiration attention", () => {
-  it("counts credentials missing an expiration decision", () => {
-    expect(page).toContain("missingExpirationDates");
-    expect(page).toContain("!credential.doesNotExpire && !credential.expirationDate");
-    expect(page).toContain('href="/certifications?window=missing"');
-  });
-
-  it("lists each affected member in the attention queue", () => {
-    expect(page).toContain("needs an expiration date");
-    expect(page).toContain("add a date or explicitly mark Does not expire");
-    expect(page).toContain('kind: "credential-date" as const');
-    expect(page).toContain('item.kind === "credential-date" ? "Missing date"');
+describe("Admin configuration center attention placement", () => {
+  it("does not duplicate Needs Attention from Home inside Admin", () => {
+    expect(page).not.toContain("missingExpirationDates");
+    expect(page).not.toContain("approvalItems");
+    expect(page).not.toContain("Needs admin attention");
   });
 });

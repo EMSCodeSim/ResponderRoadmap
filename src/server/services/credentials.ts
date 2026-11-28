@@ -9,6 +9,7 @@ export async function listCredentials(
   filters: { window?: string; credential?: string; station?: string; shift?: string; memberId?: string } = {},
 ) {
   assertPermission(ctx, "credentials.read");
+  if (ctx.role === "COMPANY_OFFICER" && !ctx.shift?.trim()) throw new HttpError(403, "A Company Officer must have an assigned shift to view crew certifications.");
   const records = await prisma.credential.findMany({
     where: {
       departmentId: ctx.departmentId,
@@ -17,6 +18,7 @@ export async function listCredentials(
       membership: {
         ...(filters.station ? { station: filters.station } : {}),
         ...(filters.shift ? { shift: filters.shift } : {}),
+        ...(ctx.role === "COMPANY_OFFICER" ? { shift: ctx.shift ?? "", status: "ACTIVE" } : {}),
       },
     },
     include: { membership: { include: { user: true } }, credentialType: true },

@@ -123,17 +123,17 @@ export default function SettingsPage() {
     finally { setSavingCertification(false); }
   }
 
-  const toolGroups = [
+  const toolGroups = ([
     { title: "Department settings", icon: "🏢", description: "Agency details and department defaults", items: [{ key: "department", href: "/department", title: "Department profile" }] },
-    { title: "People & access", icon: "👥", description: "Enrollment, roles and evaluators", items: [{ key: "enrollment", href: "/enrollment", title: "Enrollment & invitations" }, { key: "members", href: "/members", title: "Roles & access" }, { key: "members", href: "/evaluators", title: "Evaluators" }] },
+    { title: "People & access", icon: "👥", description: "Enrollment, roles and evaluators", items: [{ key: "enrollment", href: "/enrollment", title: "Enrollment & invitations" }, { key: "members", href: "/members", title: "Member management" }, { key: "members", href: "/roles-permissions", title: "Roles & permissions" }, { key: "members", href: "/evaluators", title: "Instructors & evaluators" }] },
     { title: "Training configuration", icon: "⚙", description: "CE categories, grading and skill checklists", items: [{ key: "classes", href: "/training-sheet-templates/components", title: "Reusable training components" }] },
-    { title: "Templates & libraries", icon: "📚", description: "Reusable task books, assignments and classes", items: [{ key: "task-books", href: "/task-books", title: "Task Book setup" }, { key: "assignments", href: "/assignment-library", title: "Assignment templates" }, { key: "classes", href: "/training-sheet-templates", title: "Training Sheet templates" }] },
+    { title: "Templates & libraries", icon: "📚", description: "Department templates and external learning libraries", items: [{ key: "task-books", href: "/task-books", title: "Task Book templates" }, { key: "assignments", href: "/assignment-library", title: "Assignment templates" }, { key: "classes", href: "/training-sheet-templates", title: "Training Sheet templates" }, { key: "task-books", href: "https://fireopssim.com/drill-library.html", title: "FireOpsSim training resources" }, { key: "task-books", href: "https://emscodesim.com/ems-training-library.html", title: "EMSCodeSim training resources" }] },
     { title: "Training requirements", icon: "☑", description: "Annual hours and qualification expectations", items: [{ key: "department", href: "/training-expectations", title: "Training expectations" }] },
-    { title: "Records management", icon: "📁", description: "Credential review, cleanup and recovery", items: [{ key: "certifications", href: "/certifications", title: "Credential review" }, { key: "task-books", href: "/training-cleanup", title: "Manage & remove content" }] },
-    { title: "Reports & exports", icon: "📊", description: "Department reporting and exports", items: [{ key: "reports", href: "/reports", title: "Reports & exports" }] },
-    { title: "Audit & security", icon: "🛡", description: "Department activity and access oversight", items: [{ key: "department", href: "/audit-history", title: "Audit history" }] },
-  ].map((group) => ({ ...group, items: group.items.filter((item) => nav.includes(item.key)) })).filter((group) => group.items.length > 0);
-  const hasAdminTools = toolGroups.length > 0;
+    { title: "Records management", icon: "📁", description: "Manage, remove and recover department records", items: [{ key: "certifications", href: "/certifications", title: "Credential review" }, { key: "task-books", href: "/training-cleanup", title: "Manage completed and unfinished training sheets" }, { key: "task-books", unavailable: "Archive completed training sheets — Not available yet" }] },
+    { title: "Reports & exports", icon: "📊", description: "Department and member reporting", items: [{ key: "reports", href: "/reports", title: "Department training reports and exports" }, { key: "reports", href: "/qualifications", title: "Qualification progress" }, { key: "certifications", href: "/certifications", title: "Certification report" }] },
+    { title: "Audit & security", icon: "🛡", description: "Department activity and access oversight", items: [{ key: "department", href: "/audit-history", title: "Audit history" }, { key: "members", href: "/roles-permissions", title: "Read-only role permission preview" }] },
+  ] satisfies Array<{ title: string; icon: string; description: string; items: Array<{ key: string; href?: string; title?: string; unavailable?: string }> }>).map((group) => ({ ...group, items: group.items.filter((item) => item.unavailable || nav.includes(item.key)) }));
+  const hasAdminTools = nav.includes("department");
   const setupReadyCount = adminOverview?.setupChecks.filter((check) => check.done).length ?? 0;
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const activeGroup = toolGroups.find((group) => group.title === selectedGroup);
@@ -148,7 +148,7 @@ export default function SettingsPage() {
     <Flash message={error} tone="danger" /><div className="mb-4"><Flash message={message} tone="current" /></div>
     {hasAdminTools ? (
       <div className="mb-6 space-y-6">
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {toolGroups.map((group) => (
             <button key={group.title} type="button" aria-expanded={selectedGroup === group.title} aria-controls="admin-section" onClick={() => setSelectedGroup(selectedGroup === group.title ? null : group.title)} className="min-h-36 rounded-lg border border-navy-200 bg-white p-4 text-left hover:border-fire focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
               <span aria-hidden="true" className="block text-2xl">{group.icon}</span>
@@ -161,8 +161,9 @@ export default function SettingsPage() {
           {activeGroup ? <Card className="p-5">
             <h2 className="display text-xl font-bold">{activeGroup.title}</h2>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {activeGroup.items.map((item) => <Link key={item.href} href={item.href} className="rounded-md border border-navy-200 p-4 font-semibold hover:border-fire">{item.title} →</Link>)}
+              {activeGroup.items.map((item) => item.unavailable ? <div key={item.unavailable} className="rounded-md border border-dashed border-navy-300 bg-navy-50 p-4 text-sm text-navy-500">{item.unavailable}</div> : item.href?.startsWith("https://") ? <a key={item.href} href={item.href} target="_blank" rel="noreferrer" className="rounded-md border border-navy-200 p-4 font-semibold hover:border-fire">{item.title} ↗</a> : item.href ? <Link key={item.href} href={item.href} className="rounded-md border border-navy-200 p-4 font-semibold hover:border-fire">{item.title} →</Link> : null)}
             </div>
+            {!activeGroup.items.length ? <p className="mt-3 text-sm text-navy-500">No configuration page for this area is enabled for this role or department.</p> : null}
           </Card> : null}
         </div>
         {nav.includes("department") ? <details onToggle={(event) => setSetupOpen(event.currentTarget.open)} className="rounded-lg border border-navy-200 bg-white p-5">
