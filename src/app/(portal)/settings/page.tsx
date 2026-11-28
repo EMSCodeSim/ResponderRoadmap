@@ -7,23 +7,9 @@ import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select, certTone 
 
 type Credential = { id: string; credentialName: string; issuer: string; credentialNumber: string | null; expirationDate: string | null; doesNotExpire: boolean; verificationStatus: string; health: string };
 type CredentialType = { id: string; name: string; issuerDefault: string | null };
-type DepartmentAdminOverview = {
-  pendingApprovals: number;
-  openInvitations: number;
-  credentialReviews: number;
-  missingExpirationDates: number;
-  expiringCredentials: number;
-  approvalItems: Array<{ id: string; title: string; detail: string; href: string; kind: "member" | "credential" | "credential-date" | "evaluation" }>;
-  setupChecks: Array<{ label: string; detail: string; href: string; done: boolean }>;
-};
+type DepartmentAdminOverview = { setupChecks: Array<{ label: string; detail: string; href: string; done: boolean }> };
 type AdminDepartment = { name: string; timezone: string; agencyType: string };
 type AdminMember = { status: string };
-type AdminEnrollment = {
-  invitations: Array<{ status: string }>;
-  pendingMembers: Array<{ id: string; name: string; email: string; joinedAt: string }>;
-};
-type AdminCredential = { id: string; memberId: string; memberName: string; credentialName: string; expirationDate: string | null; doesNotExpire: boolean; verificationStatus: string; health: string };
-type AdminDashboard = { today?: { signOffs: Array<{ id: string; memberName: string; requirementTitle: string; taskBookTitle: string; href: string }>; signOffTotal: number } };
 type AdminExpectation = { active: boolean };
 type AdminTaskBook = { status: string };
 type AdminTrainingSheetTemplate = { archived: boolean };
@@ -45,6 +31,7 @@ export default function SettingsPage() {
   const [adminOverview, setAdminOverview] = useState<DepartmentAdminOverview | null>(null);
   const [adminOverviewError, setAdminOverviewError] = useState<string | null>(null);
   const [showPersonalAccount, setShowPersonalAccount] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
 
   async function loadProfile() {
     const [session, account, certificationData] = await Promise.all([
@@ -59,69 +46,23 @@ export default function SettingsPage() {
   useEffect(() => { void loadProfile().catch((err) => setError(err instanceof Error ? err.message : "Unable to load profile.")); }, []);
 
   useEffect(() => {
-    if (!nav.includes("department")) return;
+    if (!setupOpen || !nav.includes("department")) return;
     let cancelled = false;
     async function loadAdminOverview() {
       setAdminOverviewError(null);
       try {
-        const [department, roster, enrollment, departmentCredentials, expectations, taskBooks, sheetTemplates, dashboard] = await Promise.all([
+        const [department, roster, expectations, taskBooks, sheetTemplates] = await Promise.all([
           api<AdminDepartment>("department"),
           api<{ members: AdminMember[] }>("members"),
-          api<AdminEnrollment>("enrollment"),
-          api<{ credentials: AdminCredential[] }>("credentials"),
           api<{ profiles: AdminExpectation[] }>("training-expectations"),
           api<AdminTaskBook[]>("task-books"),
           api<AdminTrainingSheetTemplate[]>("training-sheet-templates"),
-          api<AdminDashboard>("dashboard"),
         ]);
         const activeMembers = roster.members.filter((member) => member.status === "ACTIVE").length;
         const activeExpectations = expectations.profiles.filter((profile) => profile.active).length;
         const publishedTaskBooks = taskBooks.filter((book) => book.status === "ACTIVE").length;
         const availableSheetTemplates = sheetTemplates.filter((template) => !template.archived).length;
-        const approvalItems: DepartmentAdminOverview["approvalItems"] = [
-          ...enrollment.pendingMembers.map((member) => ({
-            id: `member-${member.id}`,
-            title: `${member.name} requested department access`,
-            detail: `${member.email} · requested ${new Date(member.joinedAt).toLocaleDateString()}`,
-            href: "/enrollment",
-            kind: "member" as const,
-          })),
-          ...departmentCredentials.credentials.filter((credential) => credential.verificationStatus === "PENDING").map((credential) => ({
-            id: `credential-${credential.id}`,
-            title: `${credential.credentialName} needs verification`,
-            detail: `Submitted by ${credential.memberName}`,
-            href: `/members/${credential.memberId}?tab=certifications`,
-            kind: "credential" as const,
-          })),
-          ...departmentCredentials.credentials.filter((credential) => !credential.doesNotExpire && !credential.expirationDate).map((credential) => ({
-            id: `credential-date-${credential.id}`,
-            title: `${credential.credentialName} needs an expiration date`,
-            detail: `${credential.memberName} · add a date or explicitly mark Does not expire`,
-            href: `/members/${credential.memberId}?tab=certifications`,
-            kind: "credential-date" as const,
-          })),
-          ...(dashboard.today?.signOffs || []).map((signOff) => ({
-            id: `evaluation-${signOff.id}`,
-            title: `${signOff.requirementTitle} needs sign-off`,
-            detail: `${signOff.memberName} · ${signOff.taskBookTitle}`,
-            href: signOff.href,
-            kind: "evaluation" as const,
-          })),
-          ...((dashboard.today?.signOffTotal || 0) > (dashboard.today?.signOffs.length || 0) ? [{
-            id: "evaluation-more",
-            title: `${dashboard.today!.signOffTotal - dashboard.today!.signOffs.length} more skill sign-off${dashboard.today!.signOffTotal - dashboard.today!.signOffs.length === 1 ? "" : "s"} need review`,
-            detail: "Open the evaluation queue to review the remaining submissions.",
-            href: "/evaluate",
-            kind: "evaluation" as const,
-          }] : []),
-        ];
         const overview: DepartmentAdminOverview = {
-          pendingApprovals: enrollment.pendingMembers.length,
-          openInvitations: enrollment.invitations.filter((invitation) => invitation.status === "PENDING").length,
-          credentialReviews: departmentCredentials.credentials.filter((credential) => credential.verificationStatus === "PENDING").length,
-          missingExpirationDates: departmentCredentials.credentials.filter((credential) => !credential.doesNotExpire && !credential.expirationDate).length,
-          expiringCredentials: departmentCredentials.credentials.filter((credential) => credential.health === "expiring").length,
-          approvalItems,
           setupChecks: [
             {
               label: "Department profile",
@@ -162,7 +103,7 @@ export default function SettingsPage() {
     }
     void loadAdminOverview();
     return () => { cancelled = true; };
-  }, [nav]);
+  }, [nav, setupOpen]);
 
   async function save(event: FormEvent) {
     event.preventDefault(); setError(null);
@@ -224,7 +165,7 @@ export default function SettingsPage() {
             </div>
           </Card> : null}
         </div>
-        {nav.includes("department") ? <details className="rounded-lg border border-navy-200 bg-white p-5">
+        {nav.includes("department") ? <details onToggle={(event) => setSetupOpen(event.currentTarget.open)} className="rounded-lg border border-navy-200 bg-white p-5">
           <summary className="cursor-pointer font-semibold">Department setup {adminOverview ? `· ${setupReadyCount} of ${adminOverview.setupChecks.length} ready` : ""}</summary>
           {adminOverviewError ? <p className="mt-3 text-sm text-danger">{adminOverviewError}</p> : null}
           {!adminOverview && !adminOverviewError ? <p className="mt-3 text-sm">Loading setup status…</p> : null}
