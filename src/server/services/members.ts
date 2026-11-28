@@ -304,6 +304,20 @@ export async function getMember(ctx: AuthContext, membershipId: string) {
   );
 
   const isSelf = ctx.membershipId === membershipId;
+  const trainingHistory = isSelf || ctx.role === "TRAINING_OFFICER" || ctx.role === "DEPARTMENT_ADMINISTRATOR"
+    ? (await prisma.trainingClass.findMany({
+        where: { departmentId: ctx.departmentId, status: "COMPLETE", roster: { some: { membershipId, attendance: "PRESENT" } } },
+        select: { id: true, title: true, startsAt: true, endsAt: true, creditHours: true, trainingCategory: true, ceCreditsJson: true },
+        orderBy: { startsAt: "desc" },
+      })).map(({ ceCreditsJson, ...row }) => {
+        const hours = row.creditHours > 0 ? row.creditHours : Math.round(Math.max(0, row.endsAt ? (row.endsAt.getTime() - row.startsAt.getTime()) / 3600000 : 0) * 100) / 100;
+        let ceCredits: Array<{ category: string; hours: number }> = [];
+        try {
+          const parsed: unknown = JSON.parse(ceCreditsJson);
+          if (Array.isArray(parsed)) ceCredits = parsed.filter((item) => item && typeof item.category === "string" && typeof item.hours === "number" && Number.isFinite(item.hours) && item.hours > 0);
+        } catch { /* Invalid historical CE allocation is not credited. */ }
+        return { ...row, hours, ceCredits };
+      }) : [];
   const canSeeCredentials = isSelf || hasPermission(ctx.role, "credentials.read");
   const canSeeDepartmentNotes = hasPermission(ctx.role, "notes.write");
   const canSeeFullActivity = ctx.role === "TRAINING_OFFICER" || ctx.role === "DEPARTMENT_ADMINISTRATOR" || isSelf;
@@ -321,6 +335,7 @@ export async function getMember(ctx: AuthContext, membershipId: string) {
 
   return {
     ...restrictedSummary,
+    trainingHistory,
     notes: canSeeDepartmentNotes
       ? membership.notes.map((note) => ({
           id: note.id,
