@@ -69,7 +69,7 @@ export function ResponderAiDesk() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed bottom-4 right-4 z-40 inline-flex min-h-12 items-center gap-2 rounded-full bg-navy-900 px-4 text-sm font-semibold text-white shadow-lg hover:bg-navy-800"
+        className="fixed bottom-4 right-4 z-40 inline-flex min-h-12 items-center gap-2 rounded-full bg-navy-900 px-4 text-sm font-semibold text-white shadow-lg hover:bg-navy-800 print:hidden"
         aria-haspopup="dialog"
         aria-expanded={open}
       >
@@ -77,7 +77,7 @@ export function ResponderAiDesk() {
         Ask Responder AI
       </button>
       {open ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-end bg-navy-950/40 p-3 md:p-6" role="presentation">
+        <div className="fixed inset-0 z-50 flex items-end justify-end bg-navy-950/40 p-3 md:p-6 print:hidden" role="presentation">
           <div role="dialog" aria-label="Ask Responder AI" className="flex h-[min(36rem,88vh)] w-full max-w-md flex-col rounded-lg border border-navy-200 bg-white shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-navy-100 px-4 py-3">
               <div>

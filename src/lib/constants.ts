@@ -2,6 +2,7 @@ export const ROLES = [
   "MEMBER",
   "INSTRUCTOR",
   "EVALUATOR",
+  "COMPANY_OFFICER",
   "TRAINING_OFFICER",
   "DEPARTMENT_ADMINISTRATOR",
 ] as const;
@@ -12,6 +13,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   MEMBER: "Member — Complete assigned Task Books",
   INSTRUCTOR: "Instructor — Create and teach classes",
   EVALUATOR: "Evaluator — Skills check-off / sign-off",
+  COMPANY_OFFICER: "Company Officer — Assigned crew oversight",
   TRAINING_OFFICER: "Training Officer — Check-off, create & assign Task Books",
   DEPARTMENT_ADMINISTRATOR: "Department Administrator — Full department access",
 };

@@ -70,8 +70,9 @@ function parseJsonArray(value: string | null | undefined) {
 }
 
 async function canAccessClass(ctx: AuthContext, classId: string, write = false) {
+  if (ctx.role === "COMPANY_OFFICER" && !ctx.shift?.trim()) throw new HttpError(403, "A Company Officer must have an assigned shift to view Training Sheets.");
   const row = await prisma.trainingClass.findFirst({
-    where: { id: classId, departmentId: ctx.departmentId },
+    where: { id: classId, departmentId: ctx.departmentId, ...(ctx.role === "COMPANY_OFFICER" ? { shift: ctx.shift ?? "" } : {}) },
     include: { proctors: { where: { userId: ctx.userId } }, stations: { where: { proctorUserId: ctx.userId }, select: { id: true } } },
   });
   if (!row) throw new HttpError(404, "Class not found.");
@@ -175,7 +176,7 @@ async function getAttendanceOnlyVersion(ctx: AuthContext) {
 }
 
 export async function getClassSetup(ctx: AuthContext) {
-  assertPermission(ctx, "classes.write");
+  assertPermission(ctx, "classes.read");
   const reusableChecklistVersions = await prisma.skillChecklist.findMany({
     where: { departmentId: ctx.departmentId, archived: false, status: "PUBLISHED", backingVersionId: { not: null } },
     select: { backingVersionId: true },
@@ -188,13 +189,14 @@ export async function getClassSetup(ctx: AuthContext) {
       orderBy: { publishedAt: "desc" },
     }),
     prisma.departmentMembership.findMany({
-      where: { departmentId: ctx.departmentId, status: "ACTIVE" },
+      where: { departmentId: ctx.departmentId, status: "ACTIVE", ...(ctx.role === "COMPANY_OFFICER" ? { shift: ctx.shift || "__no_assigned_shift__" } : {}) },
       include: { user: true },
       orderBy: { user: { name: "asc" } },
     }),
     prisma.department.findUniqueOrThrow({ where: { id: ctx.departmentId }, select: { trainingSheetRequiredFieldsJson: true } }),
   ]);
   return {
+    canCreate: hasPermission(ctx.role, "classes.write"),
     requiredFields: parseJsonArray(department?.trainingSheetRequiredFieldsJson),
     checklists: versions.map((version) => ({
       id: version.id,
@@ -218,14 +220,16 @@ export async function getClassSetup(ctx: AuthContext) {
 
 export async function listClasses(ctx: AuthContext, filter: { view?: string } = {}) {
   assertPermission(ctx, "classes.read");
+  if (ctx.role === "COMPANY_OFFICER" && !ctx.shift?.trim()) throw new HttpError(403, "A Company Officer must have an assigned shift to view Training Sheets.");
   const rows = await prisma.trainingClass.findMany({
     where: {
       departmentId: ctx.departmentId,
+      ...(ctx.role === "COMPANY_OFFICER" ? { shift: ctx.shift ?? "" } : {}),
       ...classListScope(ctx.role, ctx.userId, filter.view),
     },
     include: {
       checklistVersion: { include: { template: true } },
-      roster: { select: { id: true, finalResult: true, attendance: true } },
+      roster: { where: ctx.role === "COMPANY_OFFICER" ? { membership: { shift: ctx.shift ?? "" } } : {}, select: { id: true, finalResult: true, attendance: true } },
       proctors: { include: { user: true } },
     },
     orderBy: { startsAt: "desc" },
@@ -494,6 +498,7 @@ export async function getClass(ctx: AuthContext, classId: string) {
         include: { proctor: { select: { id: true, name: true } }, checklistVersion: { include: { template: true, sections: { orderBy: { sortOrder: "asc" }, include: { requirements: { orderBy: { sortOrder: "asc" } } } } } } },
       },
       roster: {
+        ...(ctx.role === "COMPANY_OFFICER" ? { where: { membership: { shift: ctx.shift ?? "" } } } : {}),
         include: {
           membership: { include: { user: true } },
           skillResults: { include: { evaluator: true } },
@@ -630,6 +635,7 @@ function csvCell(value: unknown) {
 
 export async function getClassCsvExport(ctx: AuthContext, classId: string) {
   assertPermission(ctx, "classes.read");
+  if (ctx.role === "COMPANY_OFFICER") throw new HttpError(403, "Company Officer access is limited to assigned-shift records and cannot export official department records.");
   const detail = await getClass(ctx, classId);
   if (detail.status !== "COMPLETE") throw new HttpError(409, "Close Training before exporting the official record.");
   const headers = [
@@ -660,6 +666,7 @@ export async function getClassCsvExport(ctx: AuthContext, classId: string) {
 
 export async function getClassExportRecord(ctx: AuthContext, classId: string) {
   assertPermission(ctx, "classes.read");
+  if (ctx.role === "COMPANY_OFFICER") throw new HttpError(403, "Company Officer access is limited to assigned-shift records and cannot export official department records.");
   const detail = await getClass(ctx, classId);
   if (detail.status !== "COMPLETE") throw new HttpError(409, "Close Training before exporting the official record.");
   const department = await prisma.department.findUnique({ where: { id: ctx.departmentId }, select: { name: true } });
@@ -1448,5 +1455,6 @@ export async function listInstructorTrainingAttention(ctx: AuthContext) {
 
 export async function listRmsActionQueue(ctx: AuthContext) {
   assertPermission(ctx, "classes.read");
-  return prisma.trainingClass.findMany({ where: { departmentId: ctx.departmentId, status: "COMPLETE", rmsStatus: "AWAITING_ENTRY" }, orderBy: { startsAt: "desc" }, select: { id: true, title: true, startsAt: true, trainingCategory: true, creditHours: true, status: true, rmsStatus: true, instructorApprovedAt: true } });
+  if (ctx.role === "COMPANY_OFFICER" && !ctx.shift?.trim()) throw new HttpError(403, "A Company Officer must have an assigned shift to view Training Sheets.");
+  return prisma.trainingClass.findMany({ where: { departmentId: ctx.departmentId, ...(ctx.role === "COMPANY_OFFICER" ? { shift: ctx.shift ?? "" } : {}), status: "COMPLETE", rmsStatus: "AWAITING_ENTRY" }, orderBy: { startsAt: "desc" }, select: { id: true, title: true, startsAt: true, trainingCategory: true, creditHours: true, status: true, rmsStatus: true, instructorApprovedAt: true } });
 }

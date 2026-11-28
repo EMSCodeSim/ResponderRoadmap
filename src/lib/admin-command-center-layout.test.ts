@@ -8,20 +8,20 @@ const page = readFileSync(
 );
 
 describe("organized department Admin tab", () => {
-  it("separates attention, setup, tools, and the personal account", () => {
-    expect(page).toContain('aria-label="Admin page sections"');
-    expect(page).toContain('id="attention"');
-    expect(page).toContain('id="setup"');
-    expect(page).toContain('id="admin-tools"');
+  it("shows the eight-card configuration center and keeps setup collapsible", () => {
+    for (const label of ["Department settings", "People & access", "Training configuration", "Templates & libraries", "Training requirements", "Records management", "Reports & exports", "Audit & security"]) {
+      expect(page).toContain(`title: "${label}"`);
+    }
+    expect(page).toContain("setupOpen");
+    expect(page).toContain("<details");
     expect(page).toContain("showPersonalAccount");
-    expect(page).toContain("Quick admin actions");
+    expect(page).not.toContain("Quick admin actions");
+    expect(page).not.toContain("Needs admin attention");
   });
 
-  it("groups configuration without duplicating daily work libraries", () => {
-    expect(page).toContain('title: "People & permissions"');
-    expect(page).toContain('title: "Training configuration"');
-    expect(page).toContain('title: "Records & oversight"');
+  it("links only to available configuration pages and the roles preview", () => {
     expect(page).toContain('href: "/training-sheet-templates/components"');
+    expect(page).toContain('href: "/roles-permissions"');
     expect(page).not.toContain('title: "Content management"');
     expect(page).not.toContain('title: "Pending work overview"');
   });

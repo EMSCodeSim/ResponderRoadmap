@@ -6,7 +6,7 @@ const STATUSES = new Set(["NOT_STARTED", "IN_TRAINING", "AWAITING_APPROVAL", "AP
 const parse = (value: string) => { try { const v = JSON.parse(value || "[]"); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
 
 async function membership(ctx: AuthContext) {
-  return prisma.departmentMembership.findFirst({ where: { id: ctx.membershipId, departmentId: ctx.departmentId }, select: { id: true, role: true, rank: true, position: true } });
+  return prisma.departmentMembership.findFirst({ where: { id: ctx.membershipId, departmentId: ctx.departmentId }, select: { id: true, role: true, rank: true, position: true, shift: true } });
 }
 
 function officerLookupAllowed(row: { role: string; rank: string | null; position: string | null } | null) {
@@ -152,10 +152,23 @@ async function readinessFor(ctx: AuthContext, membershipId: string) {
 
 export async function myQualifications(ctx: AuthContext) { return { roles: await readinessFor(ctx, ctx.membershipId) }; }
 
+export async function memberQualifications(ctx: AuthContext, membershipId: string) {
+  if (ctx.role === "MEMBER" && ctx.membershipId !== membershipId) throw new HttpError(403, "You can only view your own qualifications.");
+  if (ctx.role !== "MEMBER") assertPermission(ctx, "members.read");
+  if (ctx.role === "COMPANY_OFFICER" && !ctx.shift?.trim()) throw new HttpError(403, "A Company Officer must have an assigned shift to view crew qualifications.");
+  const membership = await prisma.departmentMembership.findFirst({
+    where: { id: membershipId, departmentId: ctx.departmentId, ...(ctx.role === "COMPANY_OFFICER" ? { shift: ctx.shift ?? "" } : {}) },
+    select: { id: true },
+  });
+  if (!membership) throw new HttpError(404, "Member not found.");
+  return { roles: await readinessFor(ctx, membershipId) };
+}
+
 export async function departmentQualificationsForApp(ctx: AuthContext) {
   const me = await membership(ctx);
   if (!officerLookupAllowed(me)) throw new HttpError(403, "Acting Officer or higher access is required.");
-  const members = await prisma.departmentMembership.findMany({ where: { departmentId: ctx.departmentId, status: "ACTIVE" }, include: { user: true }, orderBy: { user: { name: "asc" } } });
+  if (me?.role === "COMPANY_OFFICER" && !me.shift?.trim()) throw new HttpError(403, "A Company Officer must have an assigned shift to view crew qualifications.");
+  const members = await prisma.departmentMembership.findMany({ where: { departmentId: ctx.departmentId, status: "ACTIVE", ...(me?.role === "COMPANY_OFFICER" ? { shift: me.shift ?? "" } : {}) }, include: { user: true }, orderBy: { user: { name: "asc" } } });
   const rows = [];
   for (const member of members) rows.push({ membershipId: member.id, name: member.user.name, rank: member.rank, position: member.position, qualifications: await readinessFor(ctx, member.id) });
   return { members: rows };

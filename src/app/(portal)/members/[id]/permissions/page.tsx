@@ -29,10 +29,14 @@ const ROLE_CAPABILITIES: Record<Role, string[]> = {
     "Generate and manage class QR registration links",
   ],
   EVALUATOR: [
-    "Everything a Member can do",
-    "Review submitted skills and requirements",
-    "Approve, return, and sign off skill checks",
-    "View member training progress and department credentials",
+    "Review only skill evaluations and sign-offs authorized for them",
+    "Record evaluation results without department administration",
+  ],
+  COMPANY_OFFICER: [
+    "View assigned shift member training and certification records",
+    "View crew training hours, CE progress, Task Book progress, and outstanding assignments through member records",
+    "No department-wide administration or role changes",
+    "No official qualification approvals unless separately authorized",
   ],
   TRAINING_OFFICER: [
     "Everything an Evaluator can do",

@@ -22,6 +22,7 @@ import {
   certTone,
 } from "@/components/ui";
 import { EVIDENCE_TYPE_LABELS, ROLE_LABELS, type Role } from "@/lib/constants";
+import TranscriptPanel from "./transcript-panel";
 
 type Member = {
   id: string;
@@ -85,10 +86,16 @@ type Member = {
   notes: Array<{ id: string; body: string; createdAt: string; authorName: string }>;
 };
 
+type MemberQualification = { id: string; name: string; category: string; status: string; requirementsMet: boolean; nextAction: { owner: string; action: string }; authorization: { restriction: string; reviewDate: string | null } | null };
+
 const TABS = [
   ["overview", "Overview"],
+  ["training-history", "Training History"],
+  ["ce-breakdown", "CE Breakdown"],
   ["task-books", "Task Books"],
+  ["assignments", "Assignments"],
   ["certifications", "Certifications"],
+  ["qualifications", "Qualifications"],
   ["activity", "Activity"],
   ["evidence", "Evidence"],
   ["notes", "Notes"],
@@ -105,6 +112,9 @@ export default function MemberProfile() {
   const [assignId, setAssignId] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [canEditDetails, setCanEditDetails] = useState(false);
+  const [canManageRoles, setCanManageRoles] = useState(false);
+  const [currentRole, setCurrentRole] = useState<Role | null>(null);
+  const [qualifications, setQualifications] = useState<MemberQualification[]>([]);
   const [savingDetails, setSavingDetails] = useState(false);
   const [details, setDetails] = useState({ rank: "", position: "", station: "", shift: "", employeeNumber: "" });
 
@@ -117,7 +127,8 @@ export default function MemberProfile() {
   useEffect(() => {
     load().catch((err) => setError(err.message));
     api<Array<{ id: string; title: string; status: string }>>("task-books").then(setBooks).catch(() => undefined);
-    api<{ role: Role }>("auth/me").then((session) => setCanEditDetails(session.role === "TRAINING_OFFICER" || session.role === "DEPARTMENT_ADMINISTRATOR")).catch(() => setCanEditDetails(false));
+    api<{ role: Role }>("auth/me").then((session) => { setCurrentRole(session.role); setCanEditDetails(session.role === "TRAINING_OFFICER" || session.role === "DEPARTMENT_ADMINISTRATOR"); setCanManageRoles(session.role === "DEPARTMENT_ADMINISTRATOR"); }).catch(() => setCanEditDetails(false));
+    api<{ roles: MemberQualification[] }>(`members/${params.id}/qualifications`).then((data) => setQualifications(data.roles)).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id]);
 
@@ -296,7 +307,7 @@ export default function MemberProfile() {
 
       {tab === "task-books" && (
         <div className="space-y-4">
-          <Card className="flex flex-wrap items-end gap-3 p-4">
+          {canEditDetails ? <Card className="flex flex-wrap items-end gap-3 p-4">
             <Field label="Assign a published Task Book">
               <Select value={assignId} onChange={(e) => setAssignId(e.target.value)}>
                 <option value="">Select Task Book</option>
@@ -312,7 +323,7 @@ export default function MemberProfile() {
             <Button type="button" onClick={assignBook} disabled={!assignId}>
               Assign
             </Button>
-          </Card>
+          </Card> : null}
           {member.assignmentDetails.map((assignment) => (
             <Card key={assignment.id} className="p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -355,7 +366,7 @@ export default function MemberProfile() {
                           >
                             {req.completion?.status?.replaceAll("_", " ").toLowerCase() || "not started"}
                           </Badge>
-                          {req.completion?.status === "SUBMITTED" ? (
+                          {req.completion?.status === "SUBMITTED" && currentRole !== "COMPANY_OFFICER" ? (
                             <Link href="/assignments?tab=sign-off" className="text-xs font-semibold text-fire">
                               Review
                             </Link>
@@ -370,6 +381,10 @@ export default function MemberProfile() {
           ))}
         </div>
       )}
+
+      {tab === "training-history" ? <TranscriptPanel mode="history" /> : null}
+      {tab === "ce-breakdown" ? <TranscriptPanel mode="ce" /> : null}
+      {tab === "assignments" ? <div className="space-y-3">{member.assignmentDetails.length ? member.assignmentDetails.map((assignment) => <Card key={assignment.id} className="p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="display text-xl font-bold">{assignment.taskBookTitle}</h2><p className="text-sm text-navy-500">Version {assignment.version} · assigned {formatDate(assignment.assignedDate)}{assignment.dueDate ? ` · due ${formatDate(assignment.dueDate)}` : ""}</p></div><Badge tone={assignmentTone(assignment.progress.status)}>{assignmentStatusLabel(assignment.progress.status)}</Badge></div><div className="mt-3"><ProgressBar value={assignment.progress.percent} /></div><p className="mt-2 text-sm text-navy-600">{assignment.progress.complete} of {assignment.progress.totalRequired} required items approved{assignment.progress.pendingApproval ? ` · ${assignment.progress.pendingApproval} awaiting review` : ""}</p></Card>) : <Card className="p-5 text-sm text-navy-500">No department assignments are recorded.</Card>}</div> : null}
 
       {tab === "certifications" && (
         <Card>
@@ -401,6 +416,8 @@ export default function MemberProfile() {
           </div>
         </Card>
       )}
+
+      {tab === "qualifications" ? <Card className="p-5"><h2 className="display text-xl font-bold">Department-authorized qualifications</h2>{qualifications.length ? <ul className="mt-3 divide-y divide-navy-100">{qualifications.map((item) => <li key={item.id} className="flex flex-wrap items-start justify-between gap-3 py-3"><div><strong>{item.name}</strong><div className="text-sm text-navy-500">{item.category} · {item.nextAction.action}{item.nextAction.owner !== "None" ? ` · ${item.nextAction.owner}` : ""}</div>{item.authorization?.restriction ? <p className="mt-1 text-sm">Restriction: {item.authorization.restriction}</p> : null}</div><Badge tone={item.status === "APPROVED" ? "current" : item.status === "RENEWAL_REQUIRED" ? "warn" : "neutral"}>{item.status.replaceAll("_", " ")}</Badge></li>)}</ul> : <p className="mt-3 text-sm text-navy-500">No department qualification requirements are configured for this member.</p>}</Card> : null}
 
       {tab === "activity" && (
         <Card className="p-5">
@@ -458,7 +475,7 @@ export default function MemberProfile() {
               </Field>
               <Button type="submit">Save note</Button>
             </form>
-            <div className="mt-6">
+            {canManageRoles ? <div className="mt-6">
               <Field label="Department role">
                 <Select value={member.role} onChange={(e) => updateRole(e.target.value as Role)}>
                   {Object.entries(ROLE_LABELS).map(([value, label]) => (
@@ -468,7 +485,7 @@ export default function MemberProfile() {
                   ))}
                 </Select>
               </Field>
-            </div>
+            </div> : null}
           </Card>
         </div>
       )}

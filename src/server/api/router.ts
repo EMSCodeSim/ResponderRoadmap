@@ -26,7 +26,7 @@ import * as qualifications from "@/server/services/qualifications";
 import * as workQueue from "@/server/services/work-queue";
 import { activityText } from "@/lib/activity";
 import { parseMetadata } from "@/server/http";
-import { navItemsForRole } from "@/server/permissions";
+import { navItemsForRole, rolePermissionPreview } from "@/server/permissions";
 import { taskBookAttestationRecord } from "@/lib/taskbook-attestation";
 import type { Role } from "@/lib/constants";
 import { isDepartmentInviteOrJoinRegistration, isOpenAccountCreationAvailable } from "@/lib/account-access";
@@ -447,6 +447,11 @@ export async function handleApi(req: Request, path: string[]) {
 
     if (method === "GET" && match(path, "members")) return jsonOk(await members.listMembers(ctx, q));
     const memberId = match(path, "members/:id");
+    if (method === "GET" && match(path, "role-permissions")) return jsonOk(rolePermissionPreview(ctx));
+    const memberTrainingHistory = match(path, "members/:id/training-history");
+    if (method === "GET" && memberTrainingHistory) return jsonOk(await members.getMemberTrainingHistory(ctx, memberTrainingHistory.id, { start: q.start, end: q.end, cursor: q.cursor, limit: q.limit }));
+    const memberQualifications = match(path, "members/:id/qualifications");
+    if (method === "GET" && memberQualifications) return jsonOk(await qualifications.memberQualifications(ctx, memberQualifications.id));
     if (method === "GET" && memberId) return jsonOk(await members.getMember(ctx, memberId.id));
     if (method === "PATCH" && memberId) {
       const body = await readBody(req);
