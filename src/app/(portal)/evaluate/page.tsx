@@ -103,6 +103,7 @@ function EvaluateInner() {
   const [attested, setAttested] = useState(false);
   const [remediationSuggestion, setRemediationSuggestion] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
+  const [canUseResponderAi, setCanUseResponderAi] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -130,6 +131,9 @@ function EvaluateInner() {
 
   useEffect(() => {
     load().catch((err) => setError(err.message));
+    api<{ role: string }>("auth/me")
+      .then((session) => setCanUseResponderAi(session.role === "TRAINING_OFFICER" || session.role === "DEPARTMENT_ADMINISTRATOR"))
+      .catch(() => setCanUseResponderAi(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, focus, taskBookOnly]);
 
@@ -527,7 +531,7 @@ function EvaluateInner() {
                   ) : null}
                 </div>
               ) : null}
-              {showActions ? (
+              {showActions && canUseResponderAi ? (
                 <div className="mt-5 rounded-md border border-fire/30 bg-fire-soft/40 p-3">
                   <div className="text-xs font-bold uppercase tracking-wide text-fire">AI Remediation Assistant</div>
                   <p className="mt-1 text-sm text-navy-600">Draft coaching and reassessment ideas from this skill and its recorded attempts. AI must not determine pass/fail or approve evaluations.</p>
