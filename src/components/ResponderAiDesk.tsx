@@ -38,7 +38,7 @@ export function ResponderAiDesk() {
       .catch(() => setRole(null));
   }, []);
 
-  if (!role || role === "MEMBER") return null;
+  if (role !== "TRAINING_OFFICER" && role !== "DEPARTMENT_ADMINISTRATOR") return null;
 
   async function ask(text: string) {
     const q = text.trim();

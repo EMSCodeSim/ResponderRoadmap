@@ -209,6 +209,9 @@ export async function answerResponderQuestion(
   ctx: AuthContext,
   input: { question?: string; page?: string },
 ): Promise<ResponderAiAnswer> {
+  if (ctx.role !== "TRAINING_OFFICER" && ctx.role !== "DEPARTMENT_ADMINISTRATOR") {
+    throw new HttpError(403, "Responder AI is available to Training Officers and Department Administrators.");
+  }
   assertPermission(ctx, "dashboard.read");
   const question = String(input.question || "").trim();
   const page = String(input.page || "/dashboard").slice(0, 180);
