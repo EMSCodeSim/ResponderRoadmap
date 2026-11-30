@@ -15,8 +15,8 @@ function transaction(plan: string, active: number) {
 }
 
 describe("plan active-member allowance", () => {
-  it("caps free organizations at six active members", async () => {
-    const { tx, lock, count } = transaction("FREE", 6);
+  it("caps free organizations at five active members", async () => {
+    const { tx, lock, count } = transaction("FREE", 5);
     await expect(assertFreeCapacity(tx, "department-1")).rejects.toMatchObject({
       status: 409,
       message: expect.stringContaining("EMSCodeSim@gmail.com"),
@@ -25,8 +25,8 @@ describe("plan active-member allowance", () => {
     expect(count).toHaveBeenCalledOnce();
   });
 
-  it("allows a sixth active member", async () => {
-    const { tx } = transaction("FREE", 5);
+  it("allows a fifth active member", async () => {
+    const { tx } = transaction("FREE", 4);
     await expect(assertFreeCapacity(tx, "department-1")).resolves.toBeUndefined();
   });
 
