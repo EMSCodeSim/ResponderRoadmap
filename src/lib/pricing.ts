@@ -1,3 +1,5 @@
+import { FREE_ACTIVE_MEMBER_LIMIT } from "./account-access";
+
 export const ACTIVE_MEMBER_WINDOW_DAYS = 90;
 
 export const PLAN_IDS = ["FREE", "STATION", "FOUNDING", "DEPARTMENT"] as const;
@@ -23,11 +25,11 @@ export const PUBLIC_PLANS: PublicPlan[] = [
     id: "FREE",
     name: "Free / Crew",
     price: "$0",
-    description: "Up to 5 active members",
+    description: "Up to 6 active members",
     bullets: ["Training readiness workflow", "Task Books and Assignments", "No card required"],
     href: "/register",
     cta: "Start Free",
-    activeMemberCap: 5,
+    activeMemberCap: FREE_ACTIVE_MEMBER_LIMIT,
   },
   {
     id: "STATION",
@@ -67,7 +69,7 @@ export const PUBLIC_PLANS: PublicPlan[] = [
 export const PRICING_HEADLINE = "Fire & EMS training readiness without enterprise software pricing.";
 export const PRICING_FOOTNOTE =
   "Every plan is built around the same focused training-readiness workflow. Plans differ primarily by active-member capacity. An active member is someone assigned a Task Book or who signed in during the last 90 days — not the whole roster.";
-export const PRICING_SUMMARY = "Free for 5 active members, Station $299/year for 25, Founding Department $500/year for 75, and custom pricing above that.";
+export const PRICING_SUMMARY = "Free for 6 active members, Station $299/year for 25, Founding Department $500/year for 75, and custom pricing above that.";
 
 export type InterestCopy = {
   kicker: string;
@@ -100,7 +102,7 @@ export function interestCopy(plan: PlanId): InterestCopy {
       bullets: ["Task Books and Assignments", "Digital training sheets + QR attendance", "Training hours, certifications, and gaps", "No setup fee"],
       formKicker: "Start Station",
       formTitle: "Station interest",
-      formIntro: "Tell us who to contact. Station is $299/year for a 6–25 person crew.",
+      formIntro: "Tell us who to contact. Station is $299/year for a 7–25 person crew.",
       intentQuestion: "Would you start Station at $299/year for up to 25 active members?",
       consent: "Yes, contact me about Station access and checkout.",
       submit: "Start Station",
@@ -170,7 +172,7 @@ export function activeMemberCapForPlan(plan: string | null | undefined): number 
   const id = String(plan || "").trim().toUpperCase();
   // Live-test departments remain uncapped; saved plan definitions are kept
   // for future use without displaying public pricing during testing.
-  if (id === "FREE") return 5;
+  if (id === "FREE") return FREE_ACTIVE_MEMBER_LIMIT;
   if (id === "STATION") return 25;
   if (id === "FOUNDING") return 75;
   return null;
@@ -178,7 +180,7 @@ export function activeMemberCapForPlan(plan: string | null | undefined): number 
 
 export function planCapacityMessage(plan: string | null | undefined) {
   const cap = activeMemberCapForPlan(plan);
-  if (cap === 5) return "This free account includes up to five active members. Email EMSCodeSim@gmail.com to upgrade your account.";
+  if (cap === FREE_ACTIVE_MEMBER_LIMIT) return "This free account includes up to six active members. Email EMSCodeSim@gmail.com to upgrade your account.";
   if (cap === 25) return "This department's current plan includes 25 active members. Contact support to discuss capacity.";
   if (cap === 75) return "This department's current plan includes 75 active members. Contact support to discuss capacity.";
   return "This department does not have an active-member cap.";
