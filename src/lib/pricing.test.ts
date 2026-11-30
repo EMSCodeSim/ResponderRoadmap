@@ -11,7 +11,7 @@ import {
 describe("public pricing catalog", () => {
   it("lists Free, Station, Founding, then Department in that order", () => {
     expect(PUBLIC_PLANS.map((plan) => plan.id)).toEqual(["FREE", "STATION", "FOUNDING", "DEPARTMENT"]);
-    expect(PUBLIC_PLANS.map((plan) => plan.activeMemberCap)).toEqual([6, 25, 75, null]);
+    expect(PUBLIC_PLANS.map((plan) => plan.activeMemberCap)).toEqual([5, 25, 75, null]);
     expect(PUBLIC_PLANS[1]).toMatchObject({ price: "$299", cta: "Start Station", featured: true });
     expect(PUBLIC_PLANS[2]).toMatchObject({ price: "$500", name: "Founding Department" });
     expect(PRICING_HEADLINE).toBe("Fire & EMS training readiness without enterprise software pricing.");
@@ -27,7 +27,7 @@ describe("public pricing catalog", () => {
     expect(planFromQuery("station")).toBe("STATION");
     expect(planFromQuery("founding")).toBe("FOUNDING");
     expect(planFromQuery("department")).toBe("DEPARTMENT");
-    expect(activeMemberCapForPlan("FREE")).toBe(6);
+    expect(activeMemberCapForPlan("FREE")).toBe(5);
     expect(activeMemberCapForPlan("STATION")).toBe(25);
     expect(activeMemberCapForPlan("FOUNDING")).toBe(75);
     expect(activeMemberCapForPlan("LEGACY")).toBeNull();
