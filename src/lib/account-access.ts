@@ -1,4 +1,4 @@
-export const FREE_ACTIVE_MEMBER_LIMIT = 6;
+export const FREE_ACTIVE_MEMBER_LIMIT = 5;
 
 export function isOpenAccountCreationAvailable() {
   return true;
