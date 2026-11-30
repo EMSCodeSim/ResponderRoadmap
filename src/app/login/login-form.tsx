@@ -109,7 +109,7 @@ export default function LoginForm({ accountCreationOpen }: { accountCreationOpen
           <div className="mt-8 border-t border-navy-200 pt-6">
             <p className="text-sm text-navy-500">
               {accountCreationOpen
-                ? "New to Responder Roadmap? Create a free account for up to five active members."
+                ? "New to Responder Roadmap? Create a free account for up to six active members."
                 : "New departments now begin with an account request."}
             </p>
             <Link
