@@ -278,8 +278,10 @@ export async function createClass(
     ceCredits?: Array<{ category: string; hours: number }>;
     stations?: Array<{ checklistVersionId?: string; title?: string; proctorUserId?: string }>;
   },
+  options: { quickDraft?: boolean } = {},
 ) {
   assertPermission(ctx, "classes.write");
+  const quickDraft = options.quickDraft === true;
   const title = input.title?.trim().slice(0, 180) || "";
   if (!title) throw new HttpError(400, "Class title is required.");
   const classType = input.classType?.trim().toUpperCase() || "GENERAL";
@@ -297,8 +299,8 @@ export async function createClass(
   const version = selectedVersion || await getAttendanceOnlyVersion(ctx);
   const memberIds = [...new Set(input.membershipIds || [])];
   const proctorIds = [...new Set(input.proctorUserIds || [])];
-  if (memberIds.length === 0 && input.selfRegistration !== true) throw new HttpError(400, "Add at least one student or enable QR self-registration.");
-  if (proctorIds.length === 0) throw new HttpError(400, "Assign at least one proctor.");
+  if (!quickDraft && memberIds.length === 0 && input.selfRegistration !== true) throw new HttpError(400, "Add at least one student or enable QR self-registration.");
+  if (!quickDraft && proctorIds.length === 0) throw new HttpError(400, "Assign at least one proctor.");
   const validMembers = await prisma.departmentMembership.findMany({
     where: { id: { in: memberIds }, departmentId: ctx.departmentId, status: "ACTIVE" },
   });
@@ -388,7 +390,8 @@ export async function createClass(
       station: input.station?.trim().slice(0, 80) || "",
       shift: input.shift?.trim().slice(0, 40) || "",
       notes,
-      registrationToken: input.selfRegistration ? randomBytes(32).toString("hex") : null,
+      ...(quickDraft ? { status: "DRAFT" } : {}),
+      registrationToken: input.selfRegistration === true ? randomBytes(32).toString("hex") : null,
       registrationEnabled: input.selfRegistration === true,
       customFieldsJson,
       requiredFieldsJson: template?.requiredFieldsJson || "[]",
@@ -402,6 +405,7 @@ export async function createClass(
     title,
     rosterCount: memberIds.length,
     proctorCount: proctorIds.length,
+    ...(quickDraft ? { quickDraft: true } : {}),
     checklistVersionId: version.id,
     stations: normalizedStations.map((station) => ({ checklistVersionId: station.checklistVersionId, title: station.title, proctorUserId: station.proctorUserId })),
     trainingCategory,
@@ -414,6 +418,34 @@ export async function createClass(
     metadata: { actorName: ctx.name, title, rosterCount: memberIds.length },
   });
   return getClass(ctx, created.id);
+}
+
+/** Assign an approved department proctor to an open Training Sheet. */
+export async function assignClassProctor(ctx: AuthContext, classId: string, input: { proctorUserId?: unknown }) {
+  assertPermission(ctx, "classes.write");
+  const row = await canAccessClass(ctx, classId, true);
+  if (!["DRAFT", "ACTIVE"].includes(row.status) || row.rmsStatus !== "NOT_READY") {
+    throw new HttpError(409, "A closed Training Sheet cannot change proctors.");
+  }
+  const userId = typeof input.proctorUserId === "string" ? input.proctorUserId.trim() : "";
+  if (!userId) throw new HttpError(400, "Choose an approved proctor.");
+  const approved = await prisma.departmentMembership.findFirst({
+    where: { ...approvedEvaluatorWhere(ctx.departmentId), userId },
+    select: { id: true },
+  });
+  if (!approved) throw new HttpError(400, "Choose an approved proctor from this department.");
+  try {
+    await prisma.trainingClass.update({
+      where: { id: classId, departmentId: ctx.departmentId, status: { in: ["DRAFT", "ACTIVE"] }, rmsStatus: "NOT_READY" },
+      data: { proctors: { upsert: { where: { classId_userId: { classId, userId } }, update: {}, create: { userId } } } },
+      select: { id: true },
+    });
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code === "P2025") throw new HttpError(409, "The Training Sheet is no longer open for proctor assignment.");
+    throw error;
+  }
+  await writeAudit(ctx, "class.proctor.assigned", "TrainingClass", classId, { proctorUserId: userId });
+  return getClass(ctx, classId);
 }
 
 /** Add reviewed, existing department members to a class; never create identities from a file. */
@@ -1217,7 +1249,7 @@ export async function validateClassClosure(ctx: AuthContext, classId: string) {
   if (requiredFields.has("TITLE") && !row.title.trim()) add("TITLE", "Training title is missing.", "Edit the training title.");
   if (requiredFields.has("DATE") && !row.startsAt) add("DATE", "Training date/time is missing.", "Set the training date and time.");
   if (requiredFields.has("END_TIME") && !row.endsAt) add("END_TIME", "Training end time is missing.", "Set the training end time.");
-  if (requiredFields.has("INSTRUCTOR") && row.proctors.length === 0) add("INSTRUCTOR", "No instructor/proctor is assigned.", "Assign at least one approved instructor or proctor.");
+  if (row.proctors.length === 0) add("INSTRUCTOR", "No instructor/proctor is assigned.", "Assign at least one approved instructor or proctor.");
   if (requiredFields.has("CATEGORY") && !row.trainingCategory.trim()) add("CATEGORY", "Training category is missing.", "Choose a training category.");
   if (requiredFields.has("LOCATION") && !row.location.trim()) add("LOCATION", "Training location is missing.", "Enter the training location.");
   if (requiredFields.has("STATION") && !row.station.trim()) add("STATION", "Training station is missing.", "Choose or enter the station.");

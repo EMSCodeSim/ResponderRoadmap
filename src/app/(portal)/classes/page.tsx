@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { bundledFireOpsCatalog, loadFireOpsCatalog, getFireOpsDrill } from "@/lib/fireops-drills";
 import { Badge, Button, EmptyState, Field, Flash, Input, Modal, PageHeader, Select, TextArea } from "@/components/ui";
 import { formatDate } from "@/lib/dates";
+import { trainingSheetInputToIso, trainingSheetLocalInputValue } from "@/lib/training-sheet-local-time";
 import { EMS_CE_CATEGORIES, emsCreditSummary } from "@/lib/ems-ce-categories";
 import { TrainingRecordDeleteButton, useTrainingCleanup } from "@/components/training-library-actions";
 
@@ -110,6 +111,8 @@ export default function ClassesPage() {
   const [stationProctors, setStationProctors] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
   const [quickMode, setQuickMode] = useState(false);
+  const [showQuickSetup, setShowQuickSetup] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const quickAddOpened = useRef(false);
   const templateOpened = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -247,8 +250,9 @@ export default function ClassesPage() {
 
   async function create(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
-    setError(null);
+    setCreateError(null);
     try {
       if (form.classType === "CPR" && !form.checklistVersionId && !emsCeMode) {
         throw new Error("Select the department's published CPR skills checklist before creating this class.");
@@ -274,25 +278,25 @@ export default function ClassesPage() {
           ? { ...form, creditHours: fireTotal || Number(form.creditHours || 0), ceCredits,
               notes: [Object.entries(fireCredits).filter(([, hours]) => hours > 0).map(([category, hours]) => `${category}: ${hours} hr`).join(" · "), form.notes.trim()].filter(Boolean).join("\n\n") }
           : form;
+      const startsAt = trainingSheetInputToIso(form.startsAt);
+      const endsAt = form.endsAt ? trainingSheetInputToIso(form.endsAt) : undefined;
+      if (!startsAt || endsAt === null) throw new Error("Enter a valid local start time and end time.");
+      if (endsAt && endsAt < startsAt) throw new Error("End time cannot be before the start.");
       const stations = stationChecklistIds.map((id, index) => ({ checklistVersionId: id, title: setup?.checklists.find((item) => item.id === id)?.title || `Station ${index + 1}`, proctorUserId: stationProctors[id] || form.proctorUserIds[0] || "" }));
-      const created = await api<{ id: string }>("classes", { method: "POST", body: JSON.stringify({ ...payload, stations, ceCredits, trainingSheetTemplateId: selectedTemplateId || undefined, gradingComponentId: selectedGradingComponentId || undefined, ceComponentId: selectedCeComponentId || undefined }) });
+      const created = await api<{ id: string }>(quickMode ? "classes/quick-draft" : "classes", { method: "POST", body: JSON.stringify({ ...payload, startsAt, endsAt, stations, ceCredits, trainingSheetTemplateId: selectedTemplateId || undefined, gradingComponentId: selectedGradingComponentId || undefined, ceComponentId: selectedCeComponentId || undefined }) });
       window.location.href = `/classes/${created.id}`;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to create class.");
+      setCreateError(err instanceof Error && err.message ? err.message : "Unable to create the Training Sheet. Please try again.");
       setBusy(false);
     }
-  }
-
-  function localDateTimeNow() {
-    const date = new Date();
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-    return local.toISOString().slice(0, 16);
   }
 
   function openTraining(quick = false) {
     if (!setup?.canCreate) return;
     const currentUser = setup?.proctors.find((item) => item.role === "TRAINING_OFFICER" || item.role === "DEPARTMENT_ADMINISTRATOR" || item.role === "INSTRUCTOR" || item.role === "EVALUATOR");
     setQuickMode(quick);
+    setShowQuickSetup(false);
+    setCreateError(null);
     setEmsCeMode(false);
     setEmsCredits({});
     setFireCeMode(false);
@@ -308,9 +312,9 @@ export default function ClassesPage() {
     setShowRosterSetup(false);
     setShowChecklistSetup(false);
     setTemplateCategory("");
-    setForm({ ...emptyForm, startsAt: localDateTimeNow(), selfRegistration: true, proctorUserIds: currentUser ? [currentUser.userId] : [] });
+    setForm({ ...emptyForm, startsAt: trainingSheetLocalInputValue(new Date()), selfRegistration: !quick, proctorUserIds: !quick && currentUser ? [currentUser.userId] : [] });
     setOpen(true);
-    void refreshTemplates();
+    if (!quick) void refreshTemplates();
   }
 
   function applyTemplate(id: string) {
@@ -328,7 +332,7 @@ export default function ClassesPage() {
     setEmsCredits(isEmsTemplate ? Object.fromEntries(allocations.map((item) => [item.category, item.hours])) : {});
     setFireCeMode(template.topic !== "EMS" && allocations.length > 0);
     setFireCredits(template.topic !== "EMS" ? Object.fromEntries(allocations.map((item) => [item.category, item.hours])) : {});
-    setForm((current) => ({ ...current, title: template.defaultTitle || template.name, classType: template.classType, trainingCategory: template.trainingCategory, creditHours: template.creditHours ? String(template.creditHours) : "", checklistVersionId: template.checklistVersionId || "", location: template.location, notes: template.notes, selfRegistration: quickMode ? true : template.selfRegistration, proctorUserIds: template.proctorUserIds }));
+    setForm((current) => ({ ...current, title: template.defaultTitle || template.name, classType: template.classType, trainingCategory: template.trainingCategory, creditHours: template.creditHours ? String(template.creditHours) : "", checklistVersionId: template.checklistVersionId || "", location: template.location, notes: template.notes, selfRegistration: quickMode ? current.selfRegistration : template.selfRegistration, proctorUserIds: template.proctorUserIds }));
   }
 
   function applyCeComponent(id: string, groupName?: string) {
@@ -399,6 +403,7 @@ export default function ClassesPage() {
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {setup?.canCreate ? <Button onClick={() => openTraining(false)}>Create Training Sheet</Button> : null}
+        {setup?.canCreate ? <Button variant="secondary" className="hidden md:inline-flex" onClick={() => openTraining(true)}>Quick Training</Button> : null}
         {setup?.canCreate ? <div className="flex flex-wrap items-center gap-2"><Select aria-label="Select FireOpsSim drill" value={fireOpsId} onChange={e => setFireOpsId(e.target.value)}><option value="">Choose FireOpsSim drill…</option>{fireOpsCatalog.drills.map(d => <option key={d.id} value={d.id}>{d.title}</option>)}</Select><Button disabled={!fireOpsId || !fireOpsReady} onClick={() => importFireOps(fireOpsId)}>Import drill</Button></div> : null}
         {setup?.canCreate ? <Link href="/training-sheet-templates" className="inline-flex min-h-11 items-center rounded-md border border-navy-200 px-4 text-sm font-semibold text-navy-900">Manage templates</Link> : null}
       </div>
@@ -463,7 +468,7 @@ export default function ClassesPage() {
       )}
 
       </>)}
-      <Modal open={open} title={quickMode ? "Quick training — field entry" : "Create digital training sheet"} onClose={() => setOpen(false)} wide>
+      <Modal open={open} title={quickMode ? "Quick training — field entry" : "Create digital training sheet"} onClose={() => setOpen(false)} wide={!quickMode || showQuickSetup}>
         <form onSubmit={create} className="space-y-5">
           {sourceAssignments ? (
             <div className="rounded-lg border border-navy-200 bg-white p-3" aria-label="Source Task Book assignment review">
@@ -491,7 +496,13 @@ export default function ClassesPage() {
           {new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).has("sourceTaskBookId") ? (
             <div className="rounded-lg border border-navy-200 bg-navy-50 p-3 text-sm text-navy-800" role="note">Linked Task Book reference. This pre-fills the title and source reference only. Attendance, signed evaluations, and hours are not automatically transferred; verify them before saving.</div>
           ) : null}
-          {quickMode ? <div className="rounded-lg border border-fire/30 bg-fire-soft p-4"><div className="font-semibold text-navy-900">Quick Training Sheet</div><p className="mt-1 text-sm text-navy-600">Enter a title and start time to begin. Templates, checklists, roster selection, hours, end time and RMS documentation can be completed later.</p></div> : null}
+          {quickMode ? <div className="rounded-lg border border-fire/30 bg-fire-soft p-4"><div className="font-semibold text-navy-900">Quick Training Sheet</div><p className="mt-1 text-sm text-navy-600">Save a draft with a title and start time. Add the roster and proctor before approval. QR sign-in is off unless you turn it on.</p></div> : null}
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Training title"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Fire Academy Skills Day 4" required /></Field>
+            <Field label="Training date and start time"><Input type="datetime-local" value={form.startsAt} onChange={(e) => setForm({ ...form, startsAt: e.target.value })} required /></Field>
+          </div>
+          {quickMode ? <button type="button" className="w-full rounded-lg border border-navy-200 p-3 text-left text-sm font-semibold" aria-expanded={showQuickSetup} aria-controls="training-create-setup" onClick={() => setShowQuickSetup((value) => !value)}>{showQuickSetup ? "Hide optional setup" : "Add details now (optional)"}</button> : null}
+          <div id="training-create-setup" hidden={quickMode && !showQuickSetup} className="space-y-5">
           {fireCeMode ? <section aria-label="Continuing education credit categories" className="space-y-3 rounded-lg border border-navy-200 p-4">
             <h3 className="text-lg font-bold">Continuing education credit categories</h3>
             <p className="text-sm text-navy-600">Assign hours to the categories saved in this template. Total CE hours update automatically.</p>
@@ -508,7 +519,7 @@ export default function ClassesPage() {
           {showAdvancedSetup ? <label className="flex min-h-12 items-center gap-3 rounded-lg border border-navy-200 p-3 font-semibold">
             <input type="checkbox" checked={emsCeMode} onChange={(event) => {
               setEmsCeMode(event.target.checked);
-              if (event.target.checked) setForm((current) => ({ ...current, classType: "EMS", trainingCategory: "EMS", selfRegistration: true }));
+              if (event.target.checked) setForm((current) => ({ ...current, classType: "EMS", trainingCategory: "EMS", selfRegistration: quickMode ? current.selfRegistration : true }));
             }} />
             EMS Continuing Education Training Sheet
           </label> : null}
@@ -559,7 +570,6 @@ export default function ClassesPage() {
           <button type="button" className="w-full rounded-lg border border-navy-200 p-3 text-left text-sm font-semibold" onClick={() => setShowAdvancedSetup((value) => !value)}>{showAdvancedSetup ? "− Hide" : "+ Show"} advanced setup (codes, hours, proctors and objectives)</button>
           {setup?.requiredFields?.length ? <div className="rounded-lg border border-info/30 bg-info/5 p-4 text-sm"><span className="font-semibold">RMS-ready record:</span> department-required RMS fields are validated when the instructor finishes the training sheet, not before teaching.</div> : null}
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Training title"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Fire Academy Skills Day 4" required /></Field>
             {showAdvancedSetup ? <Field label="Class type">
               <Select value={form.classType} onChange={(e) => setForm({ ...form, classType: e.target.value })}>
                 <option value="GENERAL">General skills class</option>
@@ -589,7 +599,6 @@ export default function ClassesPage() {
               </Select>
             </Field> : null}
             <Field label="Location"><Input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Station, classroom, or training site" /></Field>
-            <Field label="Training date and start time"><Input type="datetime-local" value={form.startsAt} onChange={(e) => setForm({ ...form, startsAt: e.target.value })} required /></Field>
             {showAdvancedSetup ? <Field label="Ends (finish after teaching)"><Input type="datetime-local" value={form.endsAt} onChange={(e) => setForm({ ...form, endsAt: e.target.value })} /></Field> : null}
           </div>
           {showAdvancedSetup ? <Field label="Optional preparation notes" hint="Use this for topic, objectives, drill description, or information that would normally appear on the paper training sheet.">
@@ -641,7 +650,9 @@ export default function ClassesPage() {
             </div>
           </section> : null}
           <p className="text-sm text-navy-600">After creation: add members or outside students, or display the QR code to register. Teach, take attendance and evaluate skills. Finish documentation and explicitly mark Entered into RMS to clear Needs Attention.</p>
-          <Button type="submit" className={quickMode ? "w-full min-h-12" : undefined} disabled={busy}>{busy ? "Creating…" : form.selfRegistration ? "Create & show QR code" : "Create training sheet"}</Button>
+          </div>
+          {createError ? <p id="training-sheet-create-error" role="alert" className="rounded-md border border-danger/30 bg-danger-soft p-3 text-sm font-medium text-danger">{createError}</p> : null}
+          <Button type="submit" className={quickMode ? "w-full min-h-12" : undefined} disabled={busy} aria-describedby={createError ? "training-sheet-create-error" : undefined}>{busy ? "Creating…" : quickMode ? "Create quick draft" : form.selfRegistration ? "Create & show QR code" : "Create training sheet"}</Button>
         </form>
       </Modal>
     </div>

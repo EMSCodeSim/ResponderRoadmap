@@ -6,6 +6,8 @@ import { useParams } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { Badge, Button, Card, Field, Flash, Input, Modal, PageHeader, Select, TextArea } from "@/components/ui";
 import { formatDate } from "@/lib/dates";
+import { trainingSheetInputToIso, trainingSheetLocalInputValue } from "@/lib/training-sheet-local-time";
+import { documentationInputBlockers, needsCorrectionNote, trainingSheetApprovalBlockers, type CloseoutDraft } from "@/lib/training-sheet-approval";
 import { EMS_CE_CATEGORIES } from "@/lib/ems-ce-categories";
 import { blsAtlasPreparationCsv, downloadBlsCsv } from "@/lib/bls-atlas-export";
 import { ClassRegistrationControls } from "@/components/class-registration-controls";
@@ -67,6 +69,9 @@ type ClassDetail = {
   startsAt: string;
   endsAt: string | null;
   location: string;
+  station?: string;
+  shift?: string;
+  requiredFields?: string[];
   status: string;
   rmsStatus: string;
   instructorApprovedAt: string | null;
@@ -157,11 +162,14 @@ export default function ClassDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [correction, setCorrection] = useState<{ skill: Skill; result: string } | null>(null);
   const [correctionNotes, setCorrectionNotes] = useState("");
+  const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [skillScores, setSkillScores] = useState<Record<string, string>>({});
   const [closeOpen, setCloseOpen] = useState(false);
   const [docStart, setDocStart] = useState("");
   const [docEnd, setDocEnd] = useState("");
-  const [docNotes, setDocNotes] = useState("");
+  const [documentationError, setDocumentationError] = useState<string | null>(null);
+  const [closeoutProctor, setCloseoutProctor] = useState("");
+  const [availableProctors, setAvailableProctors] = useState<Array<{ userId: string; name: string }>>([]);
   const [trainingForm, setTrainingForm] = useState<TrainingFormFields>({ ...blankTrainingForm });
   const [legacyTrainingNotes, setLegacyTrainingNotes] = useState("");
   const [docLocation, setDocLocation] = useState("");
@@ -179,6 +187,7 @@ export default function ClassDetailPage() {
   const [rmsNote, setRmsNote] = useState("");
   const [groupSelection, setGroupSelection] = useState<string[]>([]);
   const [groupMessage, setGroupMessage] = useState("");
+  const [groupSkillMessage, setGroupSkillMessage] = useState("");
   const [groupSkillId, setGroupSkillId] = useState("");
   const [groupDrafts, setGroupDrafts] = useState<Record<string, { result: "PASS" | "FAIL" | ""; notes: string }>>({});
   const [canAssignBooks, setCanAssignBooks] = useState(false);
@@ -187,6 +196,15 @@ export default function ClassDetailPage() {
   const [assignBookId, setAssignBookId] = useState("");
   const [assignMemberIds, setAssignMemberIds] = useState<string[]>([]);
   const [assignMessage, setAssignMessage] = useState("");
+
+  const documentationDraft: CloseoutDraft = {
+    start: docStart, end: docEnd, location: docLocation,
+    station: trainingForm.station, shift: trainingForm.shift, hours: docHours,
+    objectives: trainingForm.objectives, narrative: trainingForm.narrative,
+    notes: [legacyTrainingNotes, trainingForm.objectives, trainingForm.narrative].join(" "),
+    ceHours: Object.values(docCeCredits),
+  };
+  const groupCorrectionCount = Object.values(groupDrafts).filter((item) => needsCorrectionNote(item.result, item.notes)).length;
 
   async function load() {
     const row = await api<ClassDetail>(`classes/${params.id}`);
@@ -198,7 +216,7 @@ export default function ClassDetailPage() {
   useEffect(() => { api<{ role: string }>("auth/me").then((session) => setCanAssignBooks(["TRAINING_OFFICER", "DEPARTMENT_ADMINISTRATOR"].includes(session.role))).catch(() => {}); }, []);
   useEffect(() => { api<LinkedAssignment[]>("assignments").then(setLinkedAssignments).catch(() => {}); }, []);
   useEffect(() => { api<TaskBookChoice[]>("task-books").then((items) => setBooks(items.filter((item) => item.status === "ACTIVE" && item.templateKind !== "TRAINING_TASK"))).catch(() => {}); }, []);
-  useEffect(() => { api<{ members: Array<{ id: string; name: string; rank: string | null }> }>("classes/setup").then((value) => setAvailableMembers(value.members)).catch(() => {}); }, []);
+  useEffect(() => { api<{ members: Array<{ id: string; name: string; rank: string | null }>; proctors: Array<{ userId: string; name: string }> }>("classes/setup").then((value) => { setAvailableMembers(value.members); setAvailableProctors(value.proctors ?? []); }).catch(() => {}); }, []);
 
   function exportBlsAtlas(kind: "roster" | "review") {
     if (!detail || detail.classType !== "CPR") return;
@@ -215,19 +233,23 @@ export default function ClassDetailPage() {
 
   async function record(skill: Skill, result: string, notes = "") {
     if (!student || !detail) return;
-    if ((result === "NEEDS_REMEDIATION" || result === "FAIL") && !notes.trim()) {
+    if (needsCorrectionNote(result, notes)) {
+      const prior = results.get(skill.id);
+      setError(null);
+      setCorrectionError(null);
       setCorrection({ skill, result });
-      setCorrectionNotes(results.get(skill.id)?.notes || "");
+      setCorrectionNotes(prior?.result === result ? prior.notes : "");
       return;
     }
     setBusy(true);
     setError(null);
+    setCorrectionError(null);
     try {
       const updated = await api<ClassDetail>(`classes/${detail.id}/roster/${student.id}/skills/${skill.id}`, {
         method: "POST",
         body: JSON.stringify({
           result,
-          notes,
+          notes: notes.trim(),
           numericScore: (skillScores[skill.id] ?? "").trim() === "" ? null : Number(skillScores[skill.id]),
         }),
       });
@@ -235,7 +257,8 @@ export default function ClassDetailPage() {
       setCorrection(null);
       setCorrectionNotes("");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Unable to record result.");
+      const message = err instanceof ApiError ? err.message : "Unable to record result.";
+      if (correction) setCorrectionError(message); else setError(message);
     } finally {
       setBusy(false);
     }
@@ -254,23 +277,21 @@ export default function ClassDetailPage() {
           ?.results.find((entry) => entry.requirementId === groupSkillId)?.updatedAt ?? null,
       }));
     if (!staged.length) {
-      setGroupMessage("Select an individual Pass or Fail result for at least one present student.");
+      setGroupSkillMessage("Select an individual Pass or Fail result for at least one present student.");
       return;
     }
-    if (staged.some((item) => item.result === "FAIL" && !item.notes)) {
-      setGroupMessage("Add correction notes for every failed skill before submitting.");
-      return;
-    }
+    if (staged.some((item) => needsCorrectionNote(item.result, item.notes))) return;
     setBusy(true);
     setError(null);
     try {
+      setGroupSkillMessage("");
       setDetail(await api<ClassDetail>(`classes/${detail.id}/skills/batch`, {
         method: "POST", body: JSON.stringify({ requirementId: groupSkillId, results: staged }),
       }));
       setGroupDrafts({});
-      setGroupMessage(`${staged.length} individual result(s) saved together. Instructor approval and RMS entry remain separate.`);
+      setGroupSkillMessage(`${staged.length} individual result(s) saved together. Instructor approval and RMS entry remain separate.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to record this skill result.");
+      setGroupSkillMessage(err instanceof Error ? err.message : "Unable to record this skill result.");
     } finally { setBusy(false); }
   }
 
@@ -359,9 +380,7 @@ export default function ClassDetailPage() {
 
   function dateTimeLocal(value: string | null) {
     if (!value) return "";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "";
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    return trainingSheetLocalInputValue(new Date(value));
   }
 
   function openDocumentation() {
@@ -369,52 +388,66 @@ export default function ClassDetailPage() {
     setDocStart(dateTimeLocal(detail.startsAt));
     setDocEnd(dateTimeLocal(detail.endsAt));
     const parsed = parseTrainingForm(detail.notes);
-    setTrainingForm(parsed.fields);
+    setTrainingForm({ ...parsed.fields, station: detail.station || parsed.fields.station, shift: detail.shift || parsed.fields.shift });
     setLegacyTrainingNotes(parsed.legacy);
-    setDocNotes(detail.notes);
+    setDocumentationError(null);
+    setError(null);
+    setCloseoutProctor("");
     setDocLocation(detail.location);
     setDocHours(detail.creditHours > 0 ? String(detail.creditHours) : "");
     setDocCeCredits(Object.fromEntries((detail.ceCredits || []).map((item) => [item.category, item.hours])));
     setCloseOpen(true);
   }
 
+  async function assignCloseoutProctor() {
+    if (!detail || busy || !closeoutProctor) return;
+    setBusy(true);
+    setDocumentationError(null);
+    try {
+      setDetail(await api<ClassDetail>(`classes/${detail.id}/proctors`, {
+        method: "POST",
+        body: JSON.stringify({ proctorUserId: closeoutProctor }),
+      }));
+      setCloseoutProctor("");
+    } catch (err) {
+      setDocumentationError(err instanceof Error ? err.message : "Unable to assign the instructor or proctor.");
+    } finally { setBusy(false); }
+  }
+
   async function saveDocumentation(approve = false) {
     if (!detail || busy) return;
-    if (!docStart || (docEnd && new Date(docEnd) < new Date(docStart))) {
-      setError("Enter a valid start time and an end time after the start.");
-      return;
-    }
-    if (approve && detail.trainingCategory === "EMS" && (!trainingForm.objectives.trim() || !trainingForm.narrative.trim())) {
-      setError("Enter the class objectives and training narrative before approving this EMS Training Sheet.");
-      return;
-    }
+    const blockers = approve
+      ? trainingSheetApprovalBlockers(detail, documentationDraft)
+      : documentationInputBlockers(documentationDraft);
+    const startsAt = trainingSheetInputToIso(docStart);
+    if (blockers.length || !startsAt) return;
     setBusy(true);
+    setDocumentationError(null);
     setError(null);
     try {
       const saved = await api<ClassDetail>(`classes/${detail.id}/documentation`, {
         method: "PATCH",
         body: JSON.stringify({
-          startsAt: new Date(docStart).toISOString(),
-          endsAt: docEnd ? new Date(docEnd).toISOString() : null,
+          startsAt,
+          endsAt: trainingSheetInputToIso(docEnd),
           notes: serializeTrainingForm(trainingForm, legacyTrainingNotes),
           location: docLocation,
+          station: trainingForm.station,
+          shift: trainingForm.shift,
           creditHours: docHours ? Number(docHours) : 0,
           ceCredits: Object.entries(docCeCredits).filter(([, hours]) => hours > 0).map(([category, hours]) => ({ category, hours })),
         }),
       });
-      if (approve) {
-        setDetail(await api<ClassDetail>(`classes/${saved.id}/approve`, { method: "POST", body: "{}" }));
-      } else {
-        setDetail(saved);
-      }
+      setDetail(saved);
+      if (approve) setDetail(await api<ClassDetail>(`classes/${saved.id}/approve`, { method: "POST", body: "{}" }));
       setCloseOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to save training documentation.");
+      setDocumentationError(err instanceof Error ? err.message : "Unable to save training documentation.");
     } finally { setBusy(false); }
   }
 
   async function approveExisting() {
-    if (!detail || busy) return;
+    if (!detail || busy || trainingSheetApprovalBlockers(detail).length) return;
     setBusy(true);
     setError(null);
     try {
@@ -446,6 +479,9 @@ export default function ClassDetailPage() {
   const requiredSkills = detail.sections.flatMap((section) => section.skills).filter((skill) => skill.required);
   const pendingEvaluations = detail.roster.filter((member) => member.attendance === "PRESENT").reduce((count, member) =>
     count + requiredSkills.filter((skill) => !member.results.some((result) => result.requirementId === skill.id && result.result !== "NOT_EVALUATED")).length, 0);
+  const draftApprovalBlockers = closeOpen ? trainingSheetApprovalBlockers(detail, documentationDraft) : [];
+  const draftSaveBlockers = closeOpen ? documentationInputBlockers(documentationDraft) : [];
+  const savedApprovalBlockers = detail.status === "COMPLETE" && detail.rmsStatus === "NOT_READY" ? trainingSheetApprovalBlockers(detail) : [];
   const nextAction = detail.rmsStatus === "RMS_ENTERED" ? "done" : detail.rmsStatus === "AWAITING_ENTRY" ? "rms" :
     detail.status === "DRAFT" ? "start" : pendingAttendance > 0 ? "attendance" : pendingEvaluations > 0 ? "skills" :
     detail.status === "COMPLETE" ? "approve" : "documentation";
@@ -458,7 +494,7 @@ export default function ClassDetailPage() {
         kicker={`${detail.classType.replaceAll("_", " ")} · ${detail.checklistVersion ? `${detail.checklistTitle} v${detail.checklistVersion}` : detail.checklistTitle}`}
         title={detail.title}
         description={`${formatDate(detail.startsAt)}${detail.location ? ` · ${detail.location}` : ""} · Proctors: ${detail.proctors.map((item) => item.name).join(", ")}`}
-        actions={<><Link href={`/smart-import?classId=${encodeURIComponent(detail.id)}`}><Button variant="secondary">Import roster</Button></Link><Link href={`/reports/class-training-sheet/${detail.id}`}><Button variant="secondary">Training sheet / RMS export</Button></Link><Button variant="secondary" onClick={() => window.print()}>Print results</Button>{detail.classType === "CPR" ? <><Button variant="secondary" onClick={() => exportBlsAtlas("roster")}>Atlas roster prep CSV</Button><Button variant="secondary" onClick={() => exportBlsAtlas("review")}>BLS eligibility report CSV</Button></> : null}{detail.status === "DRAFT" ? <Button onClick={() => updateStatus("ACTIVE")} disabled={busy}>Start training</Button> : null}{["DRAFT", "ACTIVE"].includes(detail.status) ? <Button variant="success" onClick={openDocumentation} disabled={busy}>Finish Documentation</Button> : null}{detail.status === "COMPLETE" && detail.rmsStatus === "NOT_READY" ? <Button variant="success" onClick={approveExisting} disabled={busy}>Approve Training Sheet</Button> : null}{detail.rmsStatus === "AWAITING_ENTRY" ? <Button variant="success" onClick={() => { setRmsReference(detail.rmsReference || ""); setRmsNote(detail.rmsEntryNote || ""); setRmsOpen(true); }} disabled={busy}>Mark Entered into RMS</Button> : null}</>}
+        actions={<><Link href={`/smart-import?classId=${encodeURIComponent(detail.id)}`}><Button variant="secondary">Import roster</Button></Link><Link href={`/reports/class-training-sheet/${detail.id}`}><Button variant="secondary">Training sheet / RMS export</Button></Link><Button variant="secondary" onClick={() => window.print()}>Print results</Button>{detail.classType === "CPR" ? <><Button variant="secondary" onClick={() => exportBlsAtlas("roster")}>Atlas roster prep CSV</Button><Button variant="secondary" onClick={() => exportBlsAtlas("review")}>BLS eligibility report CSV</Button></> : null}{detail.status === "DRAFT" ? <Button onClick={() => updateStatus("ACTIVE")} disabled={busy}>Start training</Button> : null}{["DRAFT", "ACTIVE"].includes(detail.status) ? <Button variant="success" onClick={openDocumentation} disabled={busy}>Finish Documentation</Button> : null}{detail.status === "COMPLETE" && detail.rmsStatus === "NOT_READY" ? <Button variant="success" onClick={approveExisting} disabled={busy || savedApprovalBlockers.length > 0} aria-describedby={savedApprovalBlockers.length ? "saved-approval-blockers" : undefined}>Approve Training Sheet</Button> : null}{detail.rmsStatus === "AWAITING_ENTRY" ? <Button variant="success" onClick={() => { setRmsReference(detail.rmsReference || ""); setRmsNote(detail.rmsEntryNote || ""); setRmsOpen(true); }} disabled={busy}>Mark Entered into RMS</Button> : null}</>}
       />
       <Flash message={error} tone="danger" />
       {(detail.ceCredits?.length || hasGradingConfig) ? <Card className="no-print mb-4 p-4"><h2 className="font-bold">Template requirements{detail.templateName ? ` · ${detail.templateName} v${detail.templateRevision || 1}` : ""}</h2>{detail.ceCredits?.length ? <p className="mt-1 text-sm text-navy-700"><strong>Training credit allocation:</strong> {detail.ceCredits.map((item) => `${item.hours} hr ${item.category}`).join(" · ")}</p> : null}{hasGradingConfig ? <p className="mt-1 text-sm text-navy-700"><strong>Required grades:</strong> {[showWrittenScore ? `Written test${detail.gradingConfig.writtenTestPassPercent != null ? ` ≥${detail.gradingConfig.writtenTestPassPercent}%` : ""}` : "", showCcfScore ? `CCF${detail.gradingConfig.ccfPassPercent != null ? ` ≥${detail.gradingConfig.ccfPassPercent}%` : ""}` : ""].filter(Boolean).join(" · ") || "Custom student grading only"}</p> : null}{detail.gradingConfig.rmsEntryCategories?.length ? <p className="mt-1 text-sm text-navy-700"><strong>RMS entry categories:</strong> {detail.gradingConfig.rmsEntryCategories.join(" · ")}</p> : null}</Card> : null}
@@ -480,10 +516,13 @@ export default function ClassDetailPage() {
           {nextAction === "start" ? <Button disabled={busy} onClick={() => updateStatus("ACTIVE")}>Start training</Button> : null}
           {["attendance", "skills"].includes(nextAction) ? <a href="#training-roster" className="inline-flex min-h-12 items-center rounded-md bg-navy-900 px-4 py-2 font-semibold text-white">Review attendance and skills →</a> : null}
           {nextAction === "documentation" ? <Button disabled={busy} onClick={openDocumentation}>Finish documentation</Button> : null}
-          {nextAction === "approve" ? <Button disabled={busy} onClick={approveExisting}>Approve training sheet</Button> : null}
+          {nextAction === "approve" ? <Button disabled={busy || savedApprovalBlockers.length > 0} aria-describedby={savedApprovalBlockers.length ? "saved-approval-blockers" : undefined} onClick={approveExisting}>Approve training sheet</Button> : null}
           {nextAction === "rms" ? <Button disabled={busy} onClick={() => { setRmsReference(detail.rmsReference || ""); setRmsNote(detail.rmsEntryNote || ""); setRmsOpen(true); }}>Confirm RMS entry</Button> : null}
           {nextAction === "done" ? <Badge tone="current">Complete</Badge> : null}
         </div>
+        {savedApprovalBlockers.length > 0 ? <aside id="saved-approval-blockers" className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          <p className="font-semibold">Approval is blocked</p><ul className="mt-1 list-disc pl-5">{savedApprovalBlockers.map((item) => <li key={item.code}>{item.message}</li>)}</ul>
+        </aside> : null}
         <details className="mt-4 border-t border-navy-200 pt-3">
           <summary className="cursor-pointer text-sm font-semibold">Other actions — work in any order</summary>
           <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -566,7 +605,7 @@ export default function ClassDetailPage() {
           <h2 className="text-xl font-bold">Group skill recording</h2>
           <p className="mt-1 text-sm text-navy-600">Choose one skill, record each present member&apos;s observed result, then save the selected results together. Each result is still recorded individually.</p>
           <label htmlFor="group-skill" className="mt-3 block text-sm font-semibold">Skill to evaluate</label>
-          <select id="group-skill" className="mt-1 min-h-12 w-full rounded-md border border-navy-200 bg-white p-3" value={groupSkillId} onChange={(e) => { setGroupSkillId(e.target.value); setGroupDrafts({}); setGroupMessage(""); }}>
+          <select id="group-skill" className="mt-1 min-h-12 w-full rounded-md border border-navy-200 bg-white p-3" value={groupSkillId} onChange={(e) => { setGroupSkillId(e.target.value); setGroupDrafts({}); setGroupSkillMessage(""); }}>
             <option value="">Choose a skill</option>
             {detail.sections.flatMap((section) => section.skills).map((skill) => <option key={skill.id} value={skill.id}>{skill.title}</option>)}
           </select>
@@ -581,16 +620,19 @@ export default function ClassDetailPage() {
               return <div key={member.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-navy-200 p-3">
                 <div className="min-w-40"><div className="font-semibold">{member.name}</div><div className="text-xs text-navy-600">Saved: {prior ? resultLabels[prior.result] || prior.result : "Not evaluated"}</div></div>
                 <div className="grid min-w-48 flex-1 gap-2 sm:max-w-md sm:grid-cols-2">
-                  <Select aria-label={`${member.name} result`} value={draft.result} disabled={busy} onChange={(event) => setGroupDrafts((current) => ({ ...current, [member.id]: { ...draft, result: event.target.value as "PASS" | "FAIL" | "" } }))}>
+                  <Select aria-label={`${member.name} result`} value={draft.result} disabled={busy} onChange={(event) => { setGroupSkillMessage(""); setGroupDrafts((current) => ({ ...current, [member.id]: { ...draft, result: event.target.value as "PASS" | "FAIL" | "" } })); }}>
                     <option value="">Choose result</option><option value="PASS">Pass</option><option value="FAIL">Fail</option>
                   </Select>
-                  {draft.result === "FAIL" ? <Input aria-label={`${member.name} correction notes`} placeholder="What must be corrected?" value={draft.notes} disabled={busy} onChange={(event) => setGroupDrafts((current) => ({ ...current, [member.id]: { ...draft, notes: event.target.value } }))} /> : null}
+                  {draft.result === "FAIL" ? <Field label="Correction note" required>
+                    <Input aria-label={`${member.name} correction note (required)`} aria-invalid={needsCorrectionNote(draft.result, draft.notes)} placeholder="What must the student correct?" required value={draft.notes} disabled={busy} onChange={(event) => { setGroupSkillMessage(""); setGroupDrafts((current) => ({ ...current, [member.id]: { ...draft, notes: event.target.value } })); }} />
+                  </Field> : null}
                 </div>
               </div>;
             })}
-            <Button disabled={busy || !Object.values(groupDrafts).some((item) => item.result)} onClick={() => void submitGroupResults()}>{busy ? "Saving…" : `Save ${Object.values(groupDrafts).filter((item) => item.result).length} results together`}</Button>
+            {groupCorrectionCount > 0 ? <p id="group-correction-required" role="status" className="text-sm font-semibold text-amber-900">Add a correction note for {groupCorrectionCount === 1 ? "the failed result" : `all ${groupCorrectionCount} failed results`} to save this batch.</p> : null}
+            <Button disabled={busy || groupCorrectionCount > 0 || !Object.values(groupDrafts).some((item) => item.result)} aria-describedby={groupCorrectionCount > 0 ? "group-correction-required" : undefined} onClick={() => void submitGroupResults()}>{busy ? "Saving…" : `Save ${Object.values(groupDrafts).filter((item) => item.result).length} results together`}</Button>
           </div> : null}
-          {groupMessage ? <p role="status" aria-live="polite" className="mt-3 text-sm text-navy-700">{groupMessage}</p> : null}
+          {groupSkillMessage ? <p role="status" aria-live="polite" className="mt-3 text-sm text-navy-700">{groupSkillMessage}</p> : null}
         </Card>
       ) : null}
       <div className="no-print grid gap-5 lg:grid-cols-[300px_1fr]">
@@ -668,10 +710,19 @@ export default function ClassDetailPage() {
         <p className="mb-4 text-sm text-navy-600">Finish the administrative record after teaching. Saving a draft does not close training or remove it from Needs Attention. Approval locks grading and moves the sheet to Awaiting RMS Entry.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Actual start time"><Input type="datetime-local" required value={docStart} onChange={(event) => setDocStart(event.target.value)} /></Field>
-          <Field label="Actual end time"><Input type="datetime-local" value={docEnd} onChange={(event) => setDocEnd(event.target.value)} /></Field>
+          <Field label="Actual end time" required><Input type="datetime-local" aria-required="true" value={docEnd} onChange={(event) => setDocEnd(event.target.value)} /></Field>
           <Field label="Location"><Input value={docLocation} onChange={(event) => setDocLocation(event.target.value)} /></Field>
           <Field label="Credit hours (optional if times provided)"><Input type="number" min="0" max="24" step="0.25" value={docHours} onChange={(event) => setDocHours(event.target.value)} /></Field>
         </div>
+        {detail.proctors.length === 0 ? <div className="mt-4 rounded-md border border-navy-200 p-3">
+          <Field label="Instructor or proctor" required hint={availableProctors.length ? "Select an approved instructor or proctor, then assign them to the sheet." : "No approved proctors are available here. Ask your training officer to review instructor access."}>
+            <Select value={closeoutProctor} onChange={(event) => setCloseoutProctor(event.target.value)} aria-required="true" disabled={busy || !availableProctors.length}>
+              <option value="">Choose instructor or proctor</option>
+              {availableProctors.map(({ userId, name }) => <option key={userId} value={userId}>{name}</option>)}
+            </Select>
+          </Field>
+          <Button variant="secondary" className="mt-2" disabled={busy || !closeoutProctor} onClick={assignCloseoutProctor}>Assign instructor or proctor</Button>
+        </div> : <p className="mt-3 text-sm text-navy-600"><strong>Instructor / proctor:</strong> {detail.proctors.map(({ name }) => name).join(", ")}</p>}
         {(detail.trainingCategory === "EMS" || Object.keys(docCeCredits).length > 0) ? <section className="mt-4 rounded-lg border border-navy-200 p-4"><h3 className="font-bold">Continuing education credit categories</h3><p className="mt-1 text-sm text-navy-600">Confirm the credit earned in each category. Categories saved on the Training Sheet template are available for every training category.</p><div className="mt-3 grid gap-3 sm:grid-cols-2">{(detail.trainingCategory === "EMS" ? Object.keys(EMS_CE_CATEGORIES) : Object.keys(docCeCredits)).map((category) => <Field key={category} label={category}><Input type="number" min="0" max="24" step="0.25" value={docCeCredits[category] ?? ""} placeholder="0" onChange={(event) => { const hours = event.target.value === "" ? 0 : Number(event.target.value); setDocCeCredits((current) => ({ ...current, [category]: Number.isFinite(hours) && hours >= 0 ? hours : 0 })); }} /></Field>)}</div><p className="mt-3 font-semibold">Total CE credit: {Object.values(docCeCredits).reduce((sum, hours) => sum + hours, 0).toFixed(2)} hours</p></section> : null}
         <section className="mt-4 space-y-3 rounded-lg border border-navy-200 p-4">
           <h3 className="font-bold">Department Training Sheet information</h3>
@@ -690,11 +741,14 @@ export default function ClassDetailPage() {
               <div className="text-right text-xs text-navy-600">{student.attendance.replaceAll("_", " ")}{student.writtenScore != null ? ` · Test ${score(student.writtenScore)}` : ""}{student.ccfScore != null ? ` · CCF ${score(student.ccfScore)}` : ""} · {resultLabels[student.finalResult] || student.finalResult.replaceAll("_", " ")}</div>
             </div>)}
           </div> : <p className="mt-2 text-navy-600">No students are on the roster yet.</p>}
-          <div>Required skills and department fields are checked on approval.</div>
         </div>
+        <div id="closeout-approval-readiness" role="status" aria-live="polite" aria-atomic="true" className={`mt-4 rounded-md border p-3 text-sm ${draftApprovalBlockers.length ? "border-amber-200 bg-amber-50 text-amber-950" : "border-green-200 bg-green-50 text-green-950"}`}>
+          {draftApprovalBlockers.length ? <><p className="font-semibold">To approve and close</p><ul className="mt-1 list-disc pl-5">{draftApprovalBlockers.map((item) => <li key={item.code}>{item.message}</li>)}</ul></> : <p className="font-semibold">Ready for approval. Confirming entry into RMS is a separate step.</p>}
+        </div>
+        {documentationError ? <p role="alert" className="mt-3 text-sm font-semibold text-red-800">{documentationError}</p> : null}
         <div className="mt-5 flex flex-wrap gap-2">
-          <Button disabled={busy} onClick={() => saveDocumentation(false)}>{busy ? "Saving…" : "Save documentation"}</Button>
-          <Button variant="success" disabled={busy || !docEnd} onClick={() => saveDocumentation(true)}>Approve &amp; close training</Button>
+          <Button disabled={busy || draftSaveBlockers.length > 0} aria-describedby={draftSaveBlockers.length ? "closeout-approval-readiness" : undefined} onClick={() => saveDocumentation(false)}>{busy ? "Saving…" : "Save documentation"}</Button>
+          <Button variant="success" disabled={busy || draftApprovalBlockers.length > 0} aria-describedby="closeout-approval-readiness" onClick={() => saveDocumentation(true)}>Approve &amp; close training</Button>
           <Button variant="secondary" disabled={busy} onClick={() => setCloseOpen(false)}>Keep editing</Button>
         </div>
       </Modal>
@@ -706,7 +760,8 @@ export default function ClassDetailPage() {
         <div className="mt-5 flex gap-2"><Button variant="success" disabled={busy} onClick={confirmRmsEntry}>Confirm Entered into RMS</Button><Button variant="secondary" disabled={busy} onClick={() => setRmsOpen(false)}>Cancel</Button></div>
       </Modal>
       <Modal open={Boolean(correction)} title={correction?.result === "FAIL" ? "Record failed skill" : "Record remediation needed"} onClose={() => setCorrection(null)}>
-        <Field label="What must the student correct?" hint="This explanation stays with the result and appears for the training captain."><TextArea rows={5} value={correctionNotes} onChange={(event) => setCorrectionNotes(event.target.value)} /></Field>
+        <Field label="Correction note (required)" required hint="Describe what the student must correct. This note stays with the result and appears for the training captain."><TextArea rows={5} required autoFocus aria-invalid={!correctionNotes.trim()} value={correctionNotes} onChange={(event) => { setCorrectionNotes(event.target.value); setCorrectionError(null); }} /></Field>
+        {correctionError ? <p role="alert" className="mt-2 text-sm font-semibold text-red-800">{correctionError}</p> : null}
         <div className="mt-4 flex gap-2"><Button variant={correction?.result === "FAIL" ? "danger" : "primary"} disabled={busy || !correctionNotes.trim()} onClick={() => correction && record(correction.skill, correction.result, correctionNotes)}>Save result</Button><Button variant="secondary" onClick={() => setCorrection(null)}>Cancel</Button></div>
       </Modal>
     </div>

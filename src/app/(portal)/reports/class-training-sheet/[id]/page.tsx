@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { api, downloadCsv } from "@/lib/api";
 import { Badge, Button, Card, PageHeader } from "@/components/ui";
 import { formatDate, formatDateTime } from "@/lib/dates";
+import { formatTrainingSheetDetails, type TrainingSheetDetail } from "./training-details";
 
 type TrainingSheet = {
   generatedAt: string;
@@ -61,6 +62,20 @@ type TrainingSheet = {
   }>;
 };
 
+function TrainingDetailsList({ details, className = "" }: { details: TrainingSheetDetail[]; className?: string }) {
+  if (!details.length) return null;
+  return (
+    <dl className={className}>
+      {details.map(({ label, value }) => (
+        <div key={label} className="min-w-0">
+          <dt className="text-sm font-semibold">{label}</dt>
+          <dd className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export default function ClassTrainingSheetPage() {
   const params = useParams<{ id: string }>();
   const [sheet, setSheet] = useState<TrainingSheet | null>(null);
@@ -73,6 +88,8 @@ export default function ClassTrainingSheetPage() {
   }, [params.id]);
 
   if (!sheet) return <p className="text-navy-500">{error || "Loading training sheet…"}</p>;
+
+  const details = formatTrainingSheetDetails(sheet.training.notes);
 
   const exportRows = sheet.rows.map((row) => ({
     training_title: sheet.training.title,
@@ -135,7 +152,13 @@ export default function ClassTrainingSheetPage() {
           <div><div className="kicker">Location</div><div className="font-semibold">{sheet.training.location || "—"}</div></div>
           <div><div className="kicker">Member-hours</div><div className="font-semibold">{sheet.summary.departmentMemberHours}</div></div>
         </div>
-        {sheet.training.notes ? <div className="mt-5 border-t border-navy-100 pt-4"><div className="kicker">Training description / notes</div><p className="mt-1 whitespace-pre-wrap text-sm">{sheet.training.notes}</p></div> : null}
+        {details.summary.length || details.description.length ? (
+          <section className="mt-5 border-t border-navy-100 pt-4" aria-labelledby="training-sheet-details">
+            <h2 id="training-sheet-details" className="kicker">Training details</h2>
+            <TrainingDetailsList details={details.summary} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" />
+            <TrainingDetailsList details={details.description} className="mt-3 space-y-3" />
+          </section>
+        ) : null}
       </Card>
 
       <div className="no-print mt-4 grid gap-3 sm:grid-cols-4">
@@ -153,6 +176,7 @@ export default function ClassTrainingSheetPage() {
             {sheet.training.location ? ` · ${sheet.training.location}` : ""}
           </p>
           <p className="mt-1 text-sm">Instructor: {sheet.training.instructor}</p>
+          <TrainingDetailsList details={details.summary} className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1" />
         </div>
         <table className="w-full border-collapse text-sm">
           <thead>
@@ -203,6 +227,12 @@ export default function ClassTrainingSheetPage() {
             ))}
           </div>
         </section>
+        {details.description.length ? (
+          <section className="mt-5" aria-labelledby="printed-training-sheet-details">
+            <h2 id="printed-training-sheet-details" className="mb-2 text-lg font-bold">Training details</h2>
+            <TrainingDetailsList details={details.description} className="space-y-2" />
+          </section>
+        ) : null}
         <div className="mt-8 grid grid-cols-2 gap-8 text-sm">
           <div className="border-t border-black pt-1">Instructor signature</div>
           <div className="border-t border-black pt-1">Date</div>

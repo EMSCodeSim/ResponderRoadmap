@@ -382,6 +382,9 @@ export async function handleApi(req: Request, path: string[]) {
 
     if (method === "GET" && match(path, "classes/setup")) return jsonOk(await classes.getClassSetup(ctx));
     if (method === "GET" && match(path, "classes")) return jsonOk(await classes.listClasses(ctx, q));
+    if (method === "POST" && match(path, "classes/quick-draft")) {
+      return jsonOk(await classes.createClass(ctx, await readBody(req), { quickDraft: true }), 201);
+    }
     if (method === "POST" && match(path, "classes")) {
       const body = await readBody(req);
       return jsonOk(await classes.createClass(ctx, body), 201);
@@ -392,6 +395,10 @@ export async function handleApi(req: Request, path: string[]) {
     const manualGuest = match(path, "classes/:id/roster/manual");
     if (method === "POST" && manualGuest)
       return jsonOk(await classes.addManualGuestToClass(ctx, manualGuest.id, await readBody(req)), 201);
+    const classProctor = match(path, "classes/:id/proctors");
+    if (method === "POST" && classProctor) {
+      return jsonOk(await classes.assignClassProctor(ctx, classProctor.id, await readBody(req)));
+    }
     const classRosterImport = match(path, "classes/:id/roster/import");
     if (method === "POST" && classRosterImport) {
       const body = await readBody(req);
