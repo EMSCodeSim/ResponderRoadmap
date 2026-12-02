@@ -57,6 +57,10 @@ const blank = {
 };
 
 export default function TrainingSheetTemplatesPage() {
+  const [aiRole,setAiRole] = useState<string | null>(null);
+  const [aiPrompt,setAiPrompt] = useState("");
+  const [aiBusy,setAiBusy] = useState(false);
+  useEffect(()=>{api<{role:string|null}>("auth/me").then(s=>setAiRole(s.role)).catch(()=>setAiRole(null));},[]);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [trainingSystems, setTrainingSystems] = useState<TrainingSystem[]>([]);
   const [selectedTrainingSystemId, setSelectedTrainingSystemId] = useState("");
@@ -157,6 +161,18 @@ export default function TrainingSheetTemplatesPage() {
     }));
   }
 
+  async function generateAiDraft() {
+    if (aiBusy || busy || aiPrompt.trim().length < 10) return;
+    if (!window.confirm("Load a new AI draft into the editor? Unsaved edits will be replaced; saved templates will not change.")) return;
+    setAiBusy(true); setError(null); setMessage(null);
+    try {
+      const draft = await api<Pick<typeof blank,"name"|"defaultTitle"|"topic"|"trainingCategory"|"classType"|"creditHours"|"notes">>("training-sheet-templates/ai/draft",{method:"POST",body:JSON.stringify({kind:"SHEET",prompt:aiPrompt})});
+      setEditingId(null);
+      setSelectedTrainingSystemId(""); setSelectedCeSystemId(""); setForm({...blank,...draft}); setPageView("BUILDER");
+      setMessage("AI draft loaded. Review and edit all fields before manually saving. Nothing has been saved.");
+    } catch(e) { setError(e instanceof Error ? e.message : "Unable to generate draft."); }
+    finally { setAiBusy(false); }
+  }
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!form.name.trim()) {
@@ -281,6 +297,7 @@ export default function TrainingSheetTemplatesPage() {
       />
       <Flash message={error} tone="danger" />
       <Flash message={message} tone="current" />
+    {(aiRole === "TRAINING_OFFICER" || aiRole === "DEPARTMENT_ADMINISTRATOR") && <Card className="mb-4 p-4"><h2 className="font-bold">AI Build Template</h2><p className="text-sm">Describe the class, objectives and duration. Do not include personal or patient information. Review all generated content.</p><TextArea aria-label="AI template description" rows={3} maxLength={4000} value={aiPrompt} onChange={e=>setAiPrompt(e.target.value)} disabled={aiBusy}/><Button type="button" disabled={aiBusy || busy || aiPrompt.trim().length < 10} onClick={()=>void generateAiDraft()}>{aiBusy?"Generating…":"Generate editable draft"}</Button></Card>}
       <div className="mb-5 grid gap-3 sm:grid-cols-2">
         <button type="button" onClick={() => setPageView("LIBRARY")} className={"min-h-16 rounded-xl border px-5 py-4 text-left font-bold " + (pageView === "LIBRARY" ? "border-fire bg-fire text-white" : "border-navy-200 bg-white text-navy-900")}><span className="block">Template Library</span><span className={"mt-1 block text-sm font-normal " + (pageView === "LIBRARY" ? "text-white/80" : "text-navy-500")}>Find, use, duplicate, or edit saved templates</span></button>
         <button type="button" onClick={() => { setEditingId(null); setSelectedTrainingSystemId(""); setForm(blank); setPageView("BUILDER"); setError(null); setMessage(null); }} className={"min-h-16 rounded-xl border px-5 py-4 text-left font-bold " + (pageView === "BUILDER" ? "border-fire bg-fire text-white" : "border-navy-200 bg-white text-navy-900")}><span className="block">Create Template</span><span className={"mt-1 block text-sm font-normal " + (pageView === "BUILDER" ? "text-white/80" : "text-navy-500")}>Open the one-page template builder</span></button>
