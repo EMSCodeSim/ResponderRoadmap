@@ -326,6 +326,17 @@ export function LandingPage() {
           </div>
         </section>
 
+        <section aria-label="Free 2027 training resources" className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
+          <div className="flex flex-col gap-5 rounded-xl border border-sky-300/25 bg-[#121A2A] p-6 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className={kicker}>Free instructor resource</p>
+              <h2 className="mt-2 text-xl font-semibold text-white">2027 Fire Department Training Starter Kit</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-white/80">Plan 52 weeks of fire and EMS training with a free editable calendar, instructor workbook and evaluation form from FireOpsSim. No account required. Adapt to local procedures and instructor review.</p>
+            </div>
+            <a className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md bg-white px-4 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-200" href="https://fireopssim.com/2027-department-training-starter-kit.html?source=responderroadmap&amp;utm_source=responderroadmap&amp;utm_medium=website&amp;utm_campaign=starter_kit_2027">Get the free kit</a>
+          </div>
+        </section>
+
         <section className="border-y border-white/[0.08] bg-[#0E1624] px-5 py-16 sm:px-8 lg:py-20">
           <div className="mx-auto max-w-6xl">
             <p className={kicker}>Current product</p>
