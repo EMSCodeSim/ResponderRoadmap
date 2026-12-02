@@ -195,7 +195,7 @@ export async function validateDepartmentJoinCode(rawCode: string) {
   return { departmentName: department.name, joinCode, approvalRequired: true, shifts };
 }
 
-export async function register(input: { name: string; email: string; password: string; invitationToken?: string; joinCode?: string; shift?: string; organizationName?: string }) {
+export async function register(input: { name: string; email: string; password: string; invitationToken?: string; joinCode?: string; shift?: string; organizationName?: string; acquisitionSource?: string }) {
   const email = input.email.trim().toLowerCase();
   const token = input.invitationToken?.trim() || "";
   const joinCode = input.joinCode?.trim().toUpperCase() || "";
@@ -217,6 +217,7 @@ export async function register(input: { name: string; email: string; password: s
       const freeDepartment = await tx.department.create({
         data: {
           name: organizationName,
+          acquisitionSource: input.acquisitionSource === "starter-kit-2027" ? "starter-kit-2027" : null,
           plan: "FREE",
           publicId: `FREE-${randomBytes(8).toString("hex").toUpperCase()}`,
           joinCode: `FREE-${randomBytes(8).toString("hex").toUpperCase()}`,
