@@ -220,6 +220,22 @@ export async function answerResponderQuestion(
   if (question.length < 3) throw new HttpError(400, "Ask a question about Task Books, Assignments, Evaluations, or Member Progress.");
   if (question.length > 2000) throw new HttpError(400, "Keep the question under 2,000 characters.");
 
+  // Draft-only template assistance: no records or member data are sent to the model.
+  if (!isAiMutationRequest(question) && /\b(draft|build|create|generate|design|improve)\b/i.test(question) && /\b(skill checklists?|grading systems?|ce categor(?:y|ies)|ce category sets?|training sheet templates?|training templates?)\b/i.test(question)) {
+    assertPermission(ctx, "classes.write");
+    const links = [{ label: "Reusable training components", href: "/training-sheet-templates/components" }, { label: "Skill checklists", href: "/training-sheet-templates/components/checklists" }, { label: "Training sheet templates", href: "/training-sheet-templates" }];
+    try {
+      const answer = await askOpenAi([
+        { role: "developer", content: "Draft reusable Fire/EMS training templates for a Training Officer. Output plain text with clear headings, concise editable items and a review checklist. Do not save, publish, assign or approve anything. For skill checklists provide observable criteria and suggested evaluation method. For grading systems use supported field types TEXT, NUMBER, PERCENT, PASS_FAIL, LETTER_GRADE, SCORE_1_10, CHECKBOX; written test and CCF thresholds are optional and must be confirmed by the officer. For CE category sets provide named groups and categories; do not claim accreditation or invent mandatory hours. For training sheet templates provide title, duration, objectives, equipment, safety review, stations, evaluation criteria and suggested reusable components. Do not invent department policies or official standards. Flag assumptions and require human review, especially for clinical or operational procedures. Do not include personal records. Never claim that a draft has been saved." },
+        { role: "user", content: question },
+      ]);
+      return { answer: "DRAFT — review and manually enter or adapt in the appropriate template editor. Nothing has been saved.\n\n" + answer, links, source: "assistant" };
+    } catch (error) {
+      if (error instanceof HttpError && (error.status === 503 || error.status === 502)) return { answer: AI_UNAVAILABLE_MESSAGE, links, source: "unavailable" };
+      throw error;
+    }
+  }
+
   if (!isAiMutationRequest(question) && /\b(qualifications?|authorization|qualification gaps?|qualified)\b/i.test(question)) {
     assertPermission(ctx, "members.read");
     const [roles, members, credentials, assignments, authorizations] = await Promise.all([
