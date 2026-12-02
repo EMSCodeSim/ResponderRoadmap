@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
@@ -92,6 +92,12 @@ function EvaluateInner() {
   const view = normalizeEvaluationView(search.get("view"));
   const taskBookOnly = search.get("kind") === "TASK_BOOK";
   const focus = search.get("focus");
+  const [queueAttempt, setQueueAttempt] = useState(0);
+  const queueKey = JSON.stringify([view, taskBookOnly, focus, queueAttempt]);
+  const [queueState, setQueueState] = useState<{ key: string; error: string | null } | null>(null);
+  const queueReady = queueState?.key === queueKey && queueState.error === null;
+  const queueError = queueState?.key === queueKey ? queueState.error : null;
+  const activeRequest = useRef<AbortController | null>(null);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [searchText, setSearchText] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -117,9 +123,10 @@ function EvaluateInner() {
   const activeIndex = selected ? activeQueue.findIndex((item) => item.id === selected.id) : -1;
   const showActions = !!selected && selected.status === "SUBMITTED" && !!selected.canAct && !selected.readOnly && (view === "needs_me" || view === "follow_up");
 
-  async function load() {
+  async function load(signal?: AbortSignal) {
     const kindQuery = taskBookOnly ? "&kind=TASK_BOOK" : "";
-    const payload = await api<SignOffQueueResponse | QueueItem[]>(`sign-offs?view=${view}${kindQuery}`);
+    const payload = await api<SignOffQueueResponse | QueueItem[]>(`sign-offs?view=${view}${kindQuery}`, { signal });
+    if (signal?.aborted) return;
     const rows = Array.isArray(payload) ? payload : payload.items;
     const nextCounts = Array.isArray(payload)
       ? { needsMe: view === "needs_me" ? rows.length : 0, waiting: 0, followUp: 0, completed: 0 }
@@ -127,15 +134,27 @@ function EvaluateInner() {
     setQueue(rows);
     setCounts(nextCounts);
     setSelected((current) => rows.find((row) => row.id === focus) || rows.find((row) => row.id === current?.id) || null);
+    setQueueState({ key: queueKey, error: null });
+    return rows;
   }
 
   useEffect(() => {
-    load().catch((err) => setError(err.message));
+    const request = new AbortController();
+    activeRequest.current = request;
+    void load(request.signal).catch((err: unknown) => {
+      if (!request.signal.aborted) {
+        setQueueState({ key: queueKey, error: err instanceof Error && err.message ? err.message : "Please try again." });
+      }
+    });
+    return () => request.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queueKey]);
+
+  useEffect(() => {
     api<{ role: string }>("auth/me")
       .then((session) => setCanUseResponderAi(session.role === "TRAINING_OFFICER" || session.role === "DEPARTMENT_ADMINISTRATOR"))
       .catch(() => setCanUseResponderAi(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, focus, taskBookOnly]);
+  }, []);
 
   useEffect(() => {
     if (!selected) return;
@@ -196,6 +215,7 @@ function EvaluateInner() {
         return;
       }
     }
+    const requestSignal = activeRequest.current?.signal;
     setBusy(true);
     setError(null);
     try {
@@ -218,8 +238,12 @@ function EvaluateInner() {
         : null;
       setMessage(result === "APPROVED" ? "Signed. This member has an individual audit record." : result === "NEEDS_REMEDIATION" ? "Returned for remediation. Prior attempts were kept." : "Marked not evaluated.");
       setAttested(false);
-      await load();
-      if (nextInGroup) setSelected(nextInGroup);
+      const refreshed = await load(requestSignal).catch(() => {
+        if (!requestSignal?.aborted) setQueueState({ key: queueKey, error: "The evaluation was saved, but the list couldn’t refresh." });
+        return undefined;
+      });
+      const next = refreshed?.find((row) => row.id === nextInGroup?.id);
+      if (next) setSelected(next);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to record evaluation.");
     } finally {
@@ -239,7 +263,7 @@ function EvaluateInner() {
       {taskBookOnly ? <div className="mb-4"><Link href="/task-book-progress" className="text-sm font-semibold text-fire underline">Back to Task Book progress</Link><span className="mx-2 text-navy-400">·</span><Link href="/evaluate" className="text-sm font-semibold text-fire underline">View all evaluations</Link></div> : null}
       <div className="mb-4 flex flex-wrap gap-2">
         {TABS.map((tab) => {
-          const count = counts[tab.countKey];
+          const count = queueReady ? counts[tab.countKey] : 0;
           const active = view === tab.view;
           const params = new URLSearchParams();
           if (tab.view !== "needs_me") params.set("view", tab.view);
@@ -257,7 +281,7 @@ function EvaluateInner() {
           );
         })}
       </div>
-      {view === "needs_me" && groupOptions.length > 0 ? (
+      {queueReady && view === "needs_me" && groupOptions.length > 0 ? (
         <details className="mb-4 rounded-lg border border-navy-200 bg-white p-4">
           <summary className="cursor-pointer text-sm font-semibold text-navy-900">Evaluate the same skill for several members (optional)</summary>
           <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
@@ -297,7 +321,14 @@ function EvaluateInner() {
       <div className="mb-3">
         <Flash message={message} tone="current" />
       </div>
-      {queue.length === 0 ? (
+      {queueError ? (
+        <Card className="space-y-3 p-4">
+          <p role="alert" className="text-sm text-danger">Could not load evaluations. {queueError}</p>
+          <Button variant="secondary" onClick={() => setQueueAttempt((attempt) => attempt + 1)}>Try again</Button>
+        </Card>
+      ) : !queueReady ? (
+        <Card className="p-4"><p role="status" className="text-sm text-navy-600">Loading evaluations…</p></Card>
+      ) : queue.length === 0 ? (
         <EmptyState title={empty.title} body={empty.body} />
       ) : (
         <div className="space-y-4">

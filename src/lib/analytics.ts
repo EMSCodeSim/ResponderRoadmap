@@ -1,5 +1,6 @@
 export const MARKETING_EVENTS = [
   "homepage_demo_clicked",
+  "homepage_iphone_app_clicked",
   "demo_started",
   "demo_progress_viewed",
   "demo_ai_taskbook_used",

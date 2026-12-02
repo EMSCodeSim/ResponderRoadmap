@@ -1,8 +1,10 @@
 import Image from "next/image";
 import { Award, BookOpen, CalendarDays, ClipboardCheck, ClipboardList, GraduationCap, Layers, Users } from "lucide-react";
 import { BrandLockup } from "@/components/brand";
+import { TrackedLink } from "@/components/marketing/TrackedLink";
 
 const APP_STORE_URL = "https://apps.apple.com/us/app/responder-roadmap/id6800092347";
+const HOMEPAGE_APP_STORE_URL = `${APP_STORE_URL}?utm_source=responderroadmap&utm_medium=website&utm_campaign=personal_app&utm_content=homepage_hero`;
 
 const card = "rounded-xl border border-white/[0.08] bg-[#121A2A]";
 const kicker = "text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300/80";
@@ -289,12 +291,13 @@ export function LandingPage() {
             >
               Log in
             </a>
-            <a
+            <TrackedLink
               href="/demo"
+              event="homepage_demo_clicked"
               className="inline-flex min-h-10 items-center justify-center rounded-md bg-[#C8102E] px-2 text-[11px] font-semibold text-white transition hover:bg-[#9E0C24] sm:px-3.5 sm:text-[13px]"
             >
-              See Demo
-            </a>
+              Department Demo
+            </TrackedLink>
           </div>
         </div>
       </header>
@@ -312,6 +315,25 @@ export function LandingPage() {
             <span aria-hidden="true" className="mt-6 block h-1 w-20 rounded-full bg-[#C8102E]" />
             <p className="mt-5 max-w-xl text-[16px] leading-7 text-white/80">
               Manage department requirements, Task Books, Training Sheets and approvals in one connected platform.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <TrackedLink
+                href="/demo"
+                event="homepage_demo_clicked"
+                className="inline-flex min-h-11 items-center justify-center rounded-md bg-[#C8102E] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#9E0C24] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+              >
+                Department Demo
+              </TrackedLink>
+              <TrackedLink
+                href={HOMEPAGE_APP_STORE_URL}
+                event="homepage_iphone_app_clicked"
+                className="inline-flex min-h-11 items-center justify-center rounded-md border border-white/35 bg-[#081321]/70 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+              >
+                Download the iPhone App
+              </TrackedLink>
+            </div>
+            <p className="mt-3 max-w-xl text-sm leading-6 text-white/80">
+              Using it on your own? Track your certifications, training, and career progress without a department code.
             </p>
             <div className="mt-7 grid max-w-xl grid-cols-2 gap-3 sm:grid-cols-4">
               {heroCapabilities.map(({ label, icon: Icon }) => (

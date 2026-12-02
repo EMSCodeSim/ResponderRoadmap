@@ -266,7 +266,7 @@ function TrainingOfficerHome({ data, workQueue }: { data: Dashboard; workQueue: 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <DashboardMetric label="Active members" value={data.summary.activeMembers} href="/members" />
           <DashboardMetric label="Credential issues" value={data.summary.certificateIssues ?? data.summary.expiringSoon} href="/certifications" tone="danger" />
-          <DashboardMetric label="Awaiting review" value={data.summary.awaitingEvaluation ?? data.summary.awaitingSignOff} href="/evaluate" tone="warn" />
+          {workQueue ? <DashboardMetric label="Evaluations needing me" value={workQueue.items.filter((item) => item.kind === "EVALUATION").length} href="/evaluate?view=needs_me" tone="warn" /> : null}
         </div>
       </Card>
     </section>
@@ -305,9 +305,15 @@ function DashboardMetric({ label, value, href, tone = "default" }: { label: stri
 
 function UpcomingTrainingHome() {
   const [rows, setRows] = useState<DepartmentClass[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    api<DepartmentClass[]>("classes").then(setRows).catch(() => setRows([]));
-  }, []);
+    let active = true;
+    api<DepartmentClass[]>("classes")
+      .then((result) => { if (active) setRows(result); })
+      .catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [attempt]);
   const now = Date.now();
   const upcoming = (rows ?? [])
     .filter((row) => !["COMPLETE", "CANCELLED"].includes(row.status) && new Date(row.startsAt).getTime() >= now)
@@ -318,7 +324,7 @@ function UpcomingTrainingHome() {
       <div><div className="kicker">UPCOMING TRAINING</div><h2 className="display mt-1 text-xl font-bold">What’s scheduled next</h2></div>
       <Link href="/classes" className="text-sm font-semibold text-fire underline">View calendar →</Link>
     </div>
-    {rows === null ? <p className="mt-4 text-sm text-navy-500">Loading scheduled training…</p> : upcoming.length ? <ul className="mt-4 divide-y divide-navy-100">
+    {failed ? <div className="mt-4 flex flex-wrap items-center gap-3"><p role="alert" className="text-sm text-navy-600">Scheduled training couldn’t load.</p><Button variant="secondary" onClick={() => { setFailed(false); setAttempt((value) => value + 1); }}>Retry schedule</Button></div> : rows === null ? <p role="status" className="mt-4 text-sm text-navy-500">Loading scheduled training…</p> : upcoming.length ? <ul className="mt-4 divide-y divide-navy-100">
       {upcoming.map((item) => <li key={item.id} className="py-3 first:pt-0 last:pb-0">
         <Link href={`/classes/${item.id}`} className="group flex items-center justify-between gap-4">
           <span><span className="block font-bold text-navy-950 group-hover:text-fire">{item.title}</span><span className="mt-1 block text-sm text-navy-500">{new Date(item.startsAt).toLocaleString()}{item.location ? ` · ${item.location}` : ""}</span></span>
@@ -416,9 +422,15 @@ function CanonicalWorkQueue({ queue }: { queue: WorkQueue | null }) {
 
 function TrainingGapsHome() {
   const [report, setReport] = useState<HomeGapReport | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    api<HomeGapReport>("reports/training-gaps").then(setReport).catch(() => setReport(null));
-  }, []);
+    let active = true;
+    api<HomeGapReport>("reports/training-gaps")
+      .then((result) => { if (active) setReport(result); })
+      .catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [attempt]);
 
   const opportunities = [
     ...(report?.topicCoverageByRequirement
@@ -466,8 +478,13 @@ function TrainingGapsHome() {
       <Link href="/skill-mastery"><Button variant="secondary">View Training Insights →</Button></Link>
     </div>
 
-    {!report ? (
-      <p className="mt-4 text-sm text-navy-500">Training analysis is unavailable right now. Open the report to retry.</p>
+    {failed ? (
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <p role="alert" className="text-sm text-navy-600">Training analysis couldn’t load.</p>
+        <Button variant="secondary" onClick={() => { setFailed(false); setAttempt((value) => value + 1); }}>Retry training analysis</Button>
+      </div>
+    ) : !report ? (
+      <p role="status" className="mt-4 text-sm text-navy-500">Loading training analysis…</p>
     ) : opportunities.length === 0 ? (
       <div className="mt-4 rounded-md border border-amber-200 bg-white p-4 text-sm text-navy-600">No clear training opportunities are being flagged from current records.</div>
     ) : (
@@ -582,7 +599,7 @@ function ShiftTrainingHours() {
         </div>
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      {loaded && !loadError ? <div className="mt-4 grid gap-3 sm:grid-cols-3">
         {shifts.map((item) => (
           <button
             key={item.shift}
@@ -599,12 +616,12 @@ function ShiftTrainingHours() {
             <div className="mt-1 text-sm text-navy-600">{item.sessions} completed {item.sessions === 1 ? "class" : "classes"} · {item.attendees} members</div>
           </button>
         ))}
-      </div>
+      </div> : null}
 
-      {!loaded ? <p className="mt-3 text-sm text-navy-500">Loading training hours…</p> : null}
+      {!loaded ? <p role="status" className="mt-3 text-sm text-navy-500">Loading training hours…</p> : null}
       {loadError ? <p role="alert" className="mt-3 text-sm text-danger">Training hours could not be loaded. <Link href="/reports?type=training-hours" className="font-semibold underline">Open the training hours report →</Link></p> : null}
 
-      {selectedShift ? (
+      {loaded && !loadError && selectedShift ? (
         <section className="mt-5 border-t border-navy-200 pt-4" aria-live="polite" aria-labelledby="shift-training-records-title">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 id="shift-training-records-title" className="font-bold text-navy-950">Shift {selectedShift} · {periodLabel}</h3>

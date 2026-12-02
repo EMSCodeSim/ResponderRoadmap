@@ -62,6 +62,7 @@ const emptyForm = {
 
 export default function ClassesPage() {
   const [rows, setRows] = useState<ClassRow[]>([]);
+  const [libraryStatus, setLibraryStatus] = useState<"loading" | "error" | "ready">("loading");
   const { canManage, cleanup, refresh: refreshCleanup } = useTrainingCleanup();
   const [sourceAssignments, setSourceAssignments] = useState<SourceAssignment[] | null>(null);
   const [sourceAssignmentError, setSourceAssignmentError] = useState("");
@@ -128,14 +129,20 @@ export default function ClassesPage() {
   }
 
   async function load() {
-    setRows(await api<ClassRow[]>("classes"));
-    api<Setup>("classes/setup").then(setSetup).catch(() => setSetup(null));
-    void refreshTemplates();
-    api<TrainingComponent[]>("training-sheet-components").then(setComponents).catch(() => setComponents([]));
+    setLibraryStatus("loading");
+    try {
+      setRows(await api<ClassRow[]>("classes"));
+      setLibraryStatus("ready");
+    } catch {
+      setLibraryStatus("error");
+    }
   }
 
   useEffect(() => {
-    load().catch((err) => setError(err instanceof Error ? err.message : "Unable to load classes."));
+    void load();
+    api<Setup>("classes/setup").then(setSetup).catch(() => setSetup(null));
+    void refreshTemplates();
+    api<TrainingComponent[]>("training-sheet-components").then(setComponents).catch(() => setComponents([]));
     if (new URLSearchParams(window.location.search).get("status") === "complete") setSheetFilter("complete");
   }, []);
 
@@ -380,6 +387,11 @@ export default function ClassesPage() {
       />
       <Flash message={error} tone="danger" />
       {setup?.canCreate ? <button type="button" onClick={() => openTraining(true)} className="fixed bottom-20 right-4 z-40 flex min-h-14 items-center rounded-full bg-fire px-5 text-sm font-bold text-white shadow-lg md:hidden" aria-label="Create quick training sheet">+ Quick training</button> : null}
+      {libraryStatus === "loading" ? (
+        <p role="status" className="my-4 text-sm text-navy-600">Loading Training Sheets…</p>
+      ) : libraryStatus === "error" ? (
+        <EmptyState title="Training Sheets couldn’t load" body="Try again to see the Training Sheets you can access." action={<Button variant="secondary" onClick={() => void load()}>Retry Training Sheets</Button>} />
+      ) : (<>
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="Training Sheet library summary">
         <div className="rounded-lg border border-navy-200 bg-white p-3"><div className="text-xs text-navy-600">Training Sheets</div><div className="text-xl font-bold text-navy-900">{rows.length}</div></div>
         <div className="rounded-lg border border-navy-200 bg-white p-3"><div className="text-xs text-navy-600">Open</div><div className="text-xl font-bold text-navy-900">{openSheetCount}</div><div className="text-xs text-navy-500">Draft or in progress</div></div>
@@ -408,7 +420,7 @@ export default function ClassesPage() {
       <div className="mb-2 text-xs text-navy-600" aria-live="polite">Showing {visibleRows.length} of {rows.length} Training Sheets</div>
       <p className="mb-3 text-xs text-navy-600">Training completed, instructor approved, and entered into RMS are separate milestones. Only the RMS entry confirms the department’s official RMS record.</p>
       {rows.length === 0 ? (
-        <EmptyState title={setup?.canCreate ? "Create your first Training Sheet" : "No Training Sheets yet"} body={setup?.canCreate ? "Start a class, drill, or attendance record. Add a checklist only when skills need to be evaluated." : "No Training Sheets are available for your assigned shift."} action={setup?.canCreate ? <Button onClick={() => openTraining(false)}>Create Training Sheet</Button> : undefined} />
+        <EmptyState title={setup?.canCreate ? "Create your first Training Sheet" : "No Training Sheets yet"} body={setup?.canCreate ? "Start a class, drill, or attendance record. Add a checklist only when skills need to be evaluated." : "There are no Training Sheets available to you."} action={setup?.canCreate ? <Button onClick={() => openTraining(false)}>Create Training Sheet</Button> : undefined} />
       ) : visibleRows.length === 0 ? (
         <EmptyState title="No matching Training Sheets" body="Try a different search or status filter." action={<Button variant="secondary" onClick={() => { setSearch(""); setSheetFilter("all"); }}>Clear filters</Button>} />
       ) : (
@@ -450,6 +462,7 @@ export default function ClassesPage() {
         </div>
       )}
 
+      </>)}
       <Modal open={open} title={quickMode ? "Quick training — field entry" : "Create digital training sheet"} onClose={() => setOpen(false)} wide>
         <form onSubmit={create} className="space-y-5">
           {sourceAssignments ? (
