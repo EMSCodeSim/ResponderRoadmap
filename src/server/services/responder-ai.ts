@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { resolveTranscriptScope, matchingTranscriptMembers } from "@/lib/responder-transcript-scope";
 import { validateComponentDraft } from "@/server/services/training-sheet-components";
 import { credentialStatus } from "@/lib/dates";
 import { getMemberTrainingHistory } from "@/server/services/members";
@@ -343,28 +345,22 @@ export async function answerResponderQuestion(
       where: { departmentId: ctx.departmentId, status: "ACTIVE" },
       select: { id: true, user: { select: { name: true } } },
     });
-    const normalized = question.toLowerCase();
-    const matches = roster.filter((member) => {
-      const name = member.user.name.trim().toLowerCase();
-      return name.length > 0 && normalized.includes(name);
-    });
+    const matches = matchingTranscriptMembers(question, roster);
     const links = [{ label: "Members", href: "/members" }];
     if (matches.length !== 1) return {
-      answer: "Please include exactly one active member's full name as shown in Members. Department-wide transcript analysis is not yet supported.",
+      answer: matches.length > 1 ? "Multiple active members match. Open Members and select the intended member's transcript." : "No active department member matched. Include the full name as shown in Members.",
       links, source: "facts",
     };
-    const years = [...new Set(question.match(/\b20\d{2}\b/g) || [])];
-    if (years.length > 1 || /\b(last|past|this|next)\s+(month|week|quarter|\d+\s+(days?|months?|years?))\b/i.test(question) || /\b(between|since|before|after|from)\b/i.test(question)) return {
-      answer: "Please ask for a single calendar year or all-time training history. Custom date ranges are available in the member transcript.",
-      links, source: "facts",
-    };
-    const year = years[0] || (/\blast year\b/i.test(question) ? String(new Date().getUTCFullYear() - 1) : /\bthis year\b/i.test(question) ? String(new Date().getUTCFullYear()) : undefined);
+    const scope = resolveTranscriptScope(question);
+    if (!scope.ok) return { answer: scope.message, links, source: "facts" };
+    const year = scope.year;
     const member = matches[0];
     const history = await getMemberTrainingHistory(ctx, member.id, {
       ...(year ? { start: year + "-01-01", end: year + "-12-31" } : {}),
       limit: "1",
     });
     const summary = history.summary;
+    if (summary.completedClasses === 0) return { answer: history.memberName + " — no completed training records found for " + (year || "all recorded dates") + ".", links: [...links, { label: "Open " + history.memberName, href: memberProgressPath(member.id) }], source: "facts" };
     const categories = summary.byTrainingCategory.map((item) => item.category + ": " + item.hours + " hours").join("; ");
     const ce = summary.byCeCategory.map((item) => item.category + ": " + item.hours + " hours").join("; ");
     return {
@@ -372,7 +368,8 @@ export async function answerResponderQuestion(
         history.memberName + " — " + (year || "all recorded dates") + ": " + summary.completedClasses + " completed classes, " + summary.totalTrainingHours + " training hours and " + summary.totalCeHours + " CE hours.",
         "Training categories: " + (categories || "No recorded hours."),
         "CE categories: " + (ce || "No recorded CE allocations."),
-        history.discrepancies.length ? history.discrepancies.length + " historical CE allocation discrepancies excluded; review the transcript." : "",
+        "CE groups (current mapping): " + (summary.byCeGroup.map(item => item.name + ": " + item.hours + " hours").join("; ") || "No recorded CE groups."),
+        history.discrepancies.length ? history.discrepancies.length + " invalid historical CE allocations excluded; associated training hours remain included. Review the transcript." : "",
         "Totals reflect completed department training sheets with recorded attendance, not external certification compliance.",
       ].filter(Boolean).join("\n"),
       links: [...links, { label: "Open " + history.memberName, href: memberProgressPath(member.id) }],
@@ -621,13 +618,18 @@ export async function generateTrainingTemplateDraft(ctx: AuthContext, kind: stri
     const raw = await askOpenAi([{role:"developer",content:"Return JSON only matching "+schema+". Create a draft for human review. Use observable skills and evaluator instructions. For sheets put objectives, equipment, safety considerations, station plan and suggested evaluation in notes. Topic must be EMS, FIRE, HAZMAT, DRIVER, CPR, OFFICER, FACILITY or OTHER. Credit hours only if explicitly requested, otherwise zero. Do not invent official standards, department policies, accreditation, IDs or personnel. Do not save or publish."},{role:"user",content:prompt}]);
     const p = JSON.parse(raw.slice(raw.indexOf("{"),raw.lastIndexOf("}")+1));
     if (kind === "CHECKLIST") {
-      const title = str(p.title,120);
-      const sections = (Array.isArray(p.sections) ? p.sections : []).slice(0,10).map((s: any,i: number) => ({
-        id: "ai-section-"+i, title: str(s?.title,120),
-        items: (Array.isArray(s?.items) ? s.items : []).slice(0,30).map((x: any,j: number) => ({id:"ai-item-"+i+"-"+j,title:str(x?.title,180),instructions:str(x?.instructions,1000),evaluationSteps:[]})).filter((x: {title:string})=>x.title)
-      })).filter((s: {title:string;items:unknown[]})=>s.title && s.items.length);
-      if (!title || !sections.length) throw new Error("Invalid checklist");
-      return {title,description:str(p.description,1000),sections};
+      const draft = z.object({
+        title: z.string().trim().min(1).max(120),
+        description: z.string().max(1000).optional().default(""),
+        sections: z.array(z.object({
+          title: z.string().trim().min(1).max(120),
+          items: z.array(z.object({ title: z.string().trim().min(1).max(180), instructions: z.string().max(1000).optional().default("") })).min(1).max(30),
+        })).min(1).max(10),
+      }).parse(p);
+      return { title: draft.title, description: draft.description, sections: draft.sections.map((section, i) => ({
+        id: "ai-section-" + i, title: section.title,
+        items: section.items.map((item, j) => ({ id: "ai-item-" + i + "-" + j, ...item, evaluationSteps: [] })),
+      })) };
     }
     const name = str(p.name,120);
     if (!name) throw new Error("Invalid template");
