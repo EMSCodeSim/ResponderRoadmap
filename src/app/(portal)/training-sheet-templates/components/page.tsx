@@ -12,6 +12,10 @@ type ComponentRow = { id: string; kind: "GRADING" | "EMS_CE_LIST"; name: string;
 
 const blankGrades = { writtenTestEnabled: false, writtenTestPassPercent: null as number | null, ccfEnabled: false, ccfPassPercent: null as number | null, rmsEntryCategories: [] as string[] };
 export default function TrainingComponentsPage() {
+  const [aiRole, setAiRole] = useState<string | null>(null);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  useEffect(() => { api<{role: string | null}>("auth/me").then(session => setAiRole(session.role)).catch(() => setAiRole(null)); }, []);
   const [rows, setRows] = useState<ComponentRow[]>([]);
   const [kind, setKind] = useState<ComponentRow["kind"]>("GRADING");
   const [name, setName] = useState("");
@@ -64,6 +68,21 @@ export default function TrainingComponentsPage() {
     } catch (err) { setError(err instanceof ApiError ? err.message : "Unable to update component."); }
   }
 
+  async function generateDraft() {
+    if (aiBusy || busy || aiPrompt.trim().length < 10) return;
+    if ((editingId || name || customFields.length || ceGroups.length || gradingConfig.writtenTestEnabled || gradingConfig.ccfEnabled) && !window.confirm("Replace the current unsaved editor contents with a new AI draft? Saved components will not be changed.")) return;
+    setAiBusy(true); setError(null); setMessage(null);
+    try {
+      const draft = await api<Pick<ComponentRow, "kind" | "name" | "data">>("training-sheet-components/ai/draft", { method: "POST", body: JSON.stringify({kind, prompt: aiPrompt}) });
+      setEditingId(null); setKind(draft.kind); setName(draft.name);
+      setGradingConfig({...blankGrades, ...draft.data.gradingConfig});
+      setCustomFields(draft.data.customFields || []); setCeGroups(draft.data.ceGroups || []);
+      setShowGradingBuilder(draft.kind === "GRADING");
+      setMessage("AI draft loaded. Review every field and manually save when ready. Nothing has been saved.");
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to generate draft."); }
+    finally { setAiBusy(false); }
+  }
+
   const visible = rows.filter((row) => row.kind === kind);
   const addGrade = () => setCustomFields((items) => [...items, { id: `grade-${Date.now()}-${items.length}`, label: "", type: "PASS_FAIL", required: true, appliesTo: "RESULT" }]);
 
@@ -84,6 +103,12 @@ export default function TrainingComponentsPage() {
       {([ ["GRADING", "Training systems", "Create and manage department scoring options"], ["EMS_CE_LIST", "CE category", "Create grouped categories that match your department RMS"] ] as const).map(([value, title, description]) => <button type="button" key={value} onClick={() => { reset(); setKind(value); }} className={`min-h-24 rounded-xl border p-4 text-left ${kind === value ? "border-fire bg-fire text-white" : "border-navy-200 bg-white"}`}><span className="block font-bold">{title}</span><span className={`mt-1 block text-sm ${kind === value ? "text-white/80" : "text-navy-600"}`}>{description}</span></button>)}
       <Link href="/training-sheet-templates/components/checklists" className="min-h-24 rounded-xl border border-navy-200 bg-white p-4 text-left hover:bg-navy-50"><span className="block font-bold">Skill checklists</span><span className="mt-1 block text-sm text-navy-600">Create and publish standalone checklists for Training Sheets.</span></Link>
     </div>
+    {(aiRole === "TRAINING_OFFICER" || aiRole === "DEPARTMENT_ADMINISTRATOR") && <Card className="mb-5 p-5">
+      <h2 className="font-bold">AI Build Template</h2>
+      <p className="mt-1 text-sm text-navy-600">Describe a {kind === "GRADING" ? "training system" : "CE category set"}. Do not include member or patient information. Review all suggested criteria before saving.</p>
+      <textarea className="mt-3 w-full rounded-md border border-navy-300 p-3" rows={3} maxLength={4000} aria-label="Describe AI template" value={aiPrompt} disabled={aiBusy} onChange={event => setAiPrompt(event.target.value)} />
+      <Button type="button" disabled={aiBusy || busy || aiPrompt.trim().length < 10} onClick={() => void generateDraft()}>{aiBusy ? "Generating…" : "Generate editable draft"}</Button>
+    </Card>}
     {(kind === "EMS_CE_LIST" || showGradingBuilder) ? <Card className="mb-6 p-5">
       <h2 className="text-lg font-bold">{editingId ? "Edit saved component" : `Create ${kind === "GRADING" ? "training system" : "CE category set"}`}</h2>
       <form className="mt-4 space-y-4" onSubmit={(event) => void save(event)}>
@@ -101,7 +126,7 @@ export default function TrainingComponentsPage() {
             <div className="mt-3 flex flex-wrap gap-2"><Button type="button" variant="secondary" onClick={addGrade} disabled={customFields.length >= 20}>+ Add result</Button><Button type="button" variant="secondary" onClick={() => setCustomFields((items) => [...items, { id: `grade-${Date.now()}-${items.length}`, label: "", type: "TEXT", required: false, appliesTo: "RESULT" }])} disabled={customFields.length >= 20}>+ Add notes field</Button></div>
           </section>
         </> : <section className="rounded-lg border border-navy-200 p-4"><h3 className="font-semibold">CE category groups</h3><p className="mt-1 text-sm text-navy-600">Create groups to match your RMS, such as EMS, Fire, or department-specific CE. Add the categories instructors can assign to a class.</p><div className="mt-3 space-y-3">{ceGroups.map((group, groupIndex) => <div key={group.id} className="rounded-lg border border-navy-200 p-3"><div className="flex gap-2"><Input aria-label={`CE group ${groupIndex + 1} name`} maxLength={80} value={group.name} placeholder="Group name, e.g. EMS" onChange={(event) => setCeGroups((items) => items.map((item, i) => i === groupIndex ? { ...item, name: event.target.value } : item))} /><Button type="button" variant="secondary" onClick={() => setCeGroups((items) => items.filter((_, i) => i !== groupIndex))}>Remove group</Button></div><div className="mt-3 space-y-2">{group.categories.map((category, categoryIndex) => <div key={`${group.id}-${categoryIndex}`} className="flex gap-2"><Input aria-label={`${group.name || "CE"} category ${categoryIndex + 1}`} maxLength={80} value={category} placeholder="Category name" onChange={(event) => setCeGroups((items) => items.map((item, i) => i === groupIndex ? { ...item, categories: item.categories.map((value, j) => j === categoryIndex ? event.target.value : value) } : item))} /><Button type="button" variant="secondary" onClick={() => setCeGroups((items) => items.map((item, i) => i === groupIndex ? { ...item, categories: item.categories.filter((_, j) => j !== categoryIndex) } : item))}>Remove</Button></div>)}</div><div className="mt-3 flex flex-wrap gap-2"><Button type="button" variant="secondary" onClick={() => setCeGroups((items) => items.map((item, i) => i === groupIndex ? { ...item, categories: [...item.categories, ""] } : item))}>+ Add category</Button>{group.name.trim().toLowerCase() !== "ems" ? <Button type="button" variant="secondary" onClick={() => setCeGroups((items) => items.map((item, i) => i === groupIndex ? { ...item, categories: [...item.categories, ...Object.keys(EMS_CE_CATEGORIES).filter((category) => !item.categories.includes(category))] } : item))}>Add NREMT EMS categories</Button> : null}</div></div>)}</div><div className="mt-3 flex flex-wrap gap-2"><Button type="button" variant="secondary" onClick={() => setCeGroups((items) => [...items, { id: `ce-group-${Date.now()}-${items.length}`, name: "EMS", categories: Object.keys(EMS_CE_CATEGORIES) }])}>+ Add EMS group</Button><Button type="button" variant="secondary" onClick={() => setCeGroups((items) => [...items, { id: `ce-group-${Date.now()}-${items.length}`, name: "", categories: [""] }])}>+ Add custom group</Button></div></section>}
-        <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy}>{busy ? "Saving…" : editingId ? "Save changes" : "Save component"}</Button>{editingId ? <Button type="button" variant="secondary" onClick={reset}>Cancel</Button> : null}</div>
+        <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || aiBusy}>{busy ? "Saving…" : editingId ? "Save changes" : "Save component"}</Button>{editingId ? <Button type="button" variant="secondary" onClick={reset}>Cancel</Button> : null}</div>
       </form>
     </Card> : null}
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">Saved {kind === "GRADING" ? "training systems" : "CE category sets"}</h2><div className="flex flex-wrap items-center gap-3">{kind === "GRADING" ? <Button type="button" variant="secondary" onClick={createCustomGradingSystem}>Create training system</Button> : null}<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />Show archived</label></div></div>
