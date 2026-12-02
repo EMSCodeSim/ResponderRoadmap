@@ -1,3 +1,4 @@
+import { validateComponentDraft } from "@/server/services/training-sheet-components";
 import { credentialStatus } from "@/lib/dates";
 import { getMemberTrainingHistory } from "@/server/services/members";
 import { HttpError } from "@/server/http";
@@ -593,4 +594,19 @@ export async function generateAssignmentDraft(ctx: AuthContext, prompt: string):
 
 export function assignmentRecordHref(assignmentId: string) {
   return assignmentRecordPath(assignmentId);
+}
+
+export async function generateComponentDraft(ctx: AuthContext, kind: string, prompt: string) {
+  if (ctx.role !== "TRAINING_OFFICER" && ctx.role !== "DEPARTMENT_ADMINISTRATOR") throw new HttpError(403, "Training Officer or Department Administrator required.");
+  assertPermission(ctx, "classes.write");
+  if (!["GRADING", "EMS_CE_LIST"].includes(kind) || prompt.trim().length < 10 || prompt.length > 4000) throw new HttpError(400, "Choose a component type and describe the draft in 10–4000 characters.");
+  const schema = kind === "GRADING" ? '{"name":"...", "data":{"gradingConfig":{"writtenTestEnabled":false,"writtenTestPassPercent":null,"ccfEnabled":false,"ccfPassPercent":null},"customFields":[{"label":"...","type":"PASS_FAIL","description":"...","required":true}]}}' : '{"name":"...","data":{"ceGroups":[{"name":"...","categories":["..."]}]}}';
+  try {
+    const raw = await askOpenAi([{role:"developer",content:"Generate a draft reusable training component. Return JSON only matching "+schema+". Allowed grade types: TEXT, NUMBER, PERCENT, PASS_FAIL, LETTER_GRADE, SCORE_1_10, CHECKBOX. Enable standard scores only when requested with explicit thresholds. Do not invent official requirements, accreditation or mandatory CE hours. No personal data. Human review required."},{role:"user",content:prompt}]);
+    const parsed = JSON.parse(raw.slice(raw.indexOf("{"),raw.lastIndexOf("}")+1));
+    return validateComponentDraft(kind, parsed);
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(502, "AI could not produce a valid component draft. Try again or continue manually.");
+  }
 }
