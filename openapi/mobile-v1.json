@@ -264,6 +264,40 @@
         }
       }
     },
+    "/classes/quick-draft": {
+      "post": {
+        "operationId": "createQuickTrainingSheetDraft",
+        "summary": "Save or repeat a Training Sheet as a draft",
+        "description": "Requires permission to create department Training Sheets. A draft needs only a title and start time. Optional setup may be supplied, but repeat drafts do not copy the prior roster, grades, signatures, closeout, or RMS status.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["title", "startsAt"],
+                "properties": {
+                  "title": { "type": "string" },
+                  "startsAt": { "type": "string", "format": "date-time" },
+                  "selfRegistration": { "type": "boolean", "default": false }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created Training Sheet detail with DRAFT status"
+          },
+          "400": {
+            "description": "Missing title, invalid start time, or invalid supplied setup"
+          },
+          "403": {
+            "description": "Current account cannot create Training Sheets"
+          }
+        }
+      }
+    },
     "/classes/{id}": {
       "get": {
         "operationId": "getClass",
