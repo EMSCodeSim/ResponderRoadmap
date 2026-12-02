@@ -110,3 +110,11 @@ export async function archiveTrainingSheetComponent(ctx: AuthContext, id: string
   await writeAudit(ctx, "TRAINING_SHEET_COMPONENT_ARCHIVED", "TrainingSheetComponentTemplate", row.id, { kind: row.kind, name: row.name });
   return view(row);
 }
+
+export function validateComponentDraft(kind: string, input: unknown) {
+  if (!KINDS.has(kind) || !input || typeof input !== "object") throw new HttpError(400, "Invalid component draft.");
+  const draft = input as Record<string, unknown>;
+  const name = typeof draft.name === "string" ? draft.name.trim().slice(0,120) : "";
+  if (!name) throw new HttpError(400, "Draft name is required.");
+  return { kind, name, data: normalizeData(kind, draft.data) };
+}

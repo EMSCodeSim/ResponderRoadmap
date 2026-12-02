@@ -1,3 +1,8 @@
+import { z } from "zod";
+import { resolveTranscriptScope, matchingTranscriptMembers, transcriptYearBounds } from "@/lib/responder-transcript-scope";
+import { validateComponentDraft } from "@/server/services/training-sheet-components";
+import { credentialStatus } from "@/lib/dates";
+import { getMemberTrainingHistory } from "@/server/services/members";
 import { HttpError } from "@/server/http";
 import { assertPermission, hasPermission, type AuthContext } from "@/server/permissions";
 import { assignmentRecordPath, createAssignmentPath, createTaskBookPath, memberProgressPath } from "@/lib/routes";
@@ -218,6 +223,164 @@ export async function answerResponderQuestion(
   if (question.length < 3) throw new HttpError(400, "Ask a question about Task Books, Assignments, Evaluations, or Member Progress.");
   if (question.length > 2000) throw new HttpError(400, "Keep the question under 2,000 characters.");
 
+  // Draft-only template assistance: no records or member data are sent to the model.
+  if (!isAiMutationRequest(question) && /\b(draft|build|create|generate|design|improve)\b/i.test(question) && /\b(skill checklists?|grading systems?|ce categor(?:y|ies)|ce category sets?|training sheet templates?|training templates?)\b/i.test(question)) {
+    assertPermission(ctx, "classes.write");
+    const links = [{ label: "Reusable training components", href: "/training-sheet-templates/components" }, { label: "Skill checklists", href: "/training-sheet-templates/components/checklists" }, { label: "Training sheet templates", href: "/training-sheet-templates" }];
+    try {
+      const answer = await askOpenAi([
+        { role: "developer", content: "Draft reusable Fire/EMS training templates for a Training Officer. Output plain text with clear headings, concise editable items and a review checklist. Do not save, publish, assign or approve anything. For skill checklists provide observable criteria and suggested evaluation method. For grading systems use supported field types TEXT, NUMBER, PERCENT, PASS_FAIL, LETTER_GRADE, SCORE_1_10, CHECKBOX; written test and CCF thresholds are optional and must be confirmed by the officer. For CE category sets provide named groups and categories; do not claim accreditation or invent mandatory hours. For training sheet templates provide title, duration, objectives, equipment, safety review, stations, evaluation criteria and suggested reusable components. Do not invent department policies or official standards. Flag assumptions and require human review, especially for clinical or operational procedures. Do not include personal records. Never claim that a draft has been saved." },
+        { role: "user", content: question },
+      ]);
+      return { answer: "DRAFT — review and manually enter or adapt in the appropriate template editor. Nothing has been saved.\n\n" + answer, links, source: "assistant" };
+    } catch (error) {
+      if (error instanceof HttpError && (error.status === 503 || error.status === 502)) return { answer: AI_UNAVAILABLE_MESSAGE, links, source: "unavailable" };
+      throw error;
+    }
+  }
+
+  if (!isAiMutationRequest(question) && /\b(qualifications?|authorization|qualification gaps?|qualified)\b/i.test(question)) {
+    assertPermission(ctx, "members.read");
+    const [roles, members, credentials, assignments, authorizations] = await Promise.all([
+      prisma.operationalRole.findMany({ where: { departmentId: ctx.departmentId, archived: false } }),
+      prisma.departmentMembership.findMany({ where: { departmentId: ctx.departmentId, status: "ACTIVE" }, select: { id: true, user: { select: { name: true } } } }),
+      prisma.credential.findMany({ where: { departmentId: ctx.departmentId } }),
+      prisma.taskBookAssignment.findMany({ where: { departmentId: ctx.departmentId }, include: { version: { include: { template: true, sections: { include: { requirements: true } } } }, completions: true } }),
+      prisma.memberOperationalAuthorization.findMany({ where: { departmentId: ctx.departmentId } }),
+    ]);
+    const links = [{ label: "Members", href: "/members" }];
+    const lower = question.toLowerCase();
+    const namedMembers = members.filter(m => m.user.name.trim() && lower.includes(m.user.name.toLowerCase()));
+    const namedRoles = roles.filter(r => r.name.trim() && lower.includes(r.name.toLowerCase()));
+    if (namedMembers.length !== 1 || namedRoles.length !== 1) return { answer: "Include one active member's full name and one exact department qualification name. Available qualifications: " + (roles.map(r => r.name).join("; ") || "None configured."), links, source: "facts" };
+    const member = namedMembers[0], role = namedRoles[0];
+    const parse = (value: string) => { const v: unknown = JSON.parse(value); if (!Array.isArray(v) || !v.every(x => typeof x === "string")) throw new Error("Invalid qualification requirements"); return v as string[]; };
+    let requiredCredentials: string[], requiredBooks: string[], requiredSkills: string[];
+    try { requiredCredentials = parse(role.credentialTypeIdsJson); requiredBooks = parse(role.taskBookTemplateIdsJson); requiredSkills = parse(role.requirementIdsJson); } catch { return { answer: "Qualification configuration is invalid; review department settings.", links, source: "facts" }; }
+    const today = new Date(new Date().toISOString().slice(0, 10)).getTime();
+    const own = assignments.filter(a => a.membershipId === member.id);
+    const validCredentials = new Set(credentials.filter(c => c.membershipId === member.id && c.verificationStatus === "VERIFIED" && (c.doesNotExpire || (c.expirationDate && c.expirationDate.getTime() >= today))).map(c => c.credentialTypeId));
+    const completedBooks = new Set(own.filter(a => a.status === "COMPLETE").map(a => a.version.templateId));
+    const approvedSkills = new Set(own.flatMap(a => a.completions.filter(c => c.status === "APPROVED").map(c => c.requirementId)));
+    const missingCredentials = requiredCredentials.filter(id => !validCredentials.has(id));
+    const missingBooks = requiredBooks.filter(id => !completedBooks.has(id));
+    const missingSkills = requiredSkills.filter(id => !approvedSkills.has(id));
+    const types = await prisma.credentialType.findMany({ where: { departmentId: ctx.departmentId } });
+    const templates = await prisma.taskBookTemplate.findMany({ where: { departmentId: ctx.departmentId } });
+    const skills = assignments.flatMap(a => a.version.sections.flatMap(section => section.requirements));
+    const auth = authorizations.filter(a => a.membershipId === member.id && a.roleId === role.id);
+    const describe = (ids: string[], lookup: (id: string) => string | undefined) => ids.map(id => lookup(id) || "Unresolved configured requirement").join("; ") || "None";
+    return { answer: [
+      member.user.name + " — " + role.name,
+      requiredCredentials.length + requiredBooks.length + requiredSkills.length === 0 ? "No evidence requirements configured; readiness cannot be inferred." : "Recorded evidence gaps:",
+      "Missing valid verified credentials: " + describe(missingCredentials, id => types.find(t => t.id === id)?.name),
+      "Incomplete required Task Books: " + describe(missingBooks, id => templates.find(t => t.id === id)?.title),
+      "Missing approved competencies: " + describe(missingSkills, id => skills.find(t => t.id === id)?.title),
+      "Recorded authorization: " + (auth.map(a => a.status + (a.reviewDate && a.reviewDate.getTime() < today ? " (review overdue)" : "")).join("; ") || "No authorization recorded."),
+      "Evidence is not authorization. Only the department can determine and approve qualification.",
+    ].join("\n"), links: [...links, { label: "Open " + member.user.name, href: memberProgressPath(member.id) }], source: "facts" };
+  }
+
+  if (!isAiMutationRequest(question) && /\b(certifications?|certificates?|credentials?)\b/i.test(question) && /expir|missing date|attention/i.test(question)) {
+    assertPermission(ctx, "members.read");
+    const rows = await prisma.credential.findMany({
+      where: { departmentId: ctx.departmentId, membership: { status: "ACTIVE", departmentId: ctx.departmentId } },
+      include: { membership: { include: { user: { select: { name: true } } } } },
+    });
+    const groups = new Map<string, typeof rows>();
+    for (const row of rows) {
+      const key = row.membershipId + ":" + (row.credentialTypeId || row.credentialName.toLowerCase());
+      groups.set(key, [...(groups.get(key) || []), row]);
+    }
+    const windowMatch = question.match(/\b(\d+)\s+days?\b/i);
+    const window = windowMatch ? Number(windowMatch[1]) : 60;
+    const issues = [...groups.values()].flatMap(group => {
+      const dated = group.map(row => ({ row, status: credentialStatus(row.expirationDate, undefined, row.doesNotExpire) }));
+      const missing = dated.find(x => x.status.health === "missing");
+      const current = dated.some(x => x.row.doesNotExpire || (x.status.daysUntil !== null && x.status.daysUntil > window));
+      const issue = missing || (!current ? dated.find(x => x.status.health === "expired") || dated.find(x => x.status.daysUntil !== null && x.status.daysUntil >= 0 && x.status.daysUntil <= window) : undefined);
+      return issue ? [issue] : [];
+    });
+    const links = [{ label: "Members", href: "/members" }];
+    return { answer: "Department certification attention (expired, missing dates or expiring within " + window + " days): " + issues.length + " credential groups. " + (issues.slice(0, 30).map(x => x.row.membership.user.name + " — " + x.row.credentialName + ": " + (x.status.daysUntil !== null && x.status.daysUntil >= 0 ? "Expires in " + x.status.daysUntil + " days" : x.status.label)).join("; ") || "No matching records.") + (issues.length > 30 ? " Showing first 30; review Members for the remainder." : "") + " This is recorded expiration status, not verification of qualification.", links, source: "facts" };
+  }
+
+  if (!isAiMutationRequest(question) && /\b(department|department-wide|all members|personnel|by shift|each shift)\b/i.test(question) && /\b(training hours|training statistics|training summary|class hours)\b/i.test(question)) {
+    assertPermission(ctx, "members.read");
+    const department = await prisma.department.findUniqueOrThrow({ where: { id: ctx.departmentId }, select: { timezone: true } });
+    const scope = resolveTranscriptScope(question, new Date(), department.timezone);
+    if (!scope.ok) return { answer: scope.message, links: [{ label: "Home", href: "/dashboard" }], source: "facts" };
+    const year = scope.year;
+    const bounds = year ? transcriptYearBounds(year, department.timezone) : undefined;
+    const [removed, classes] = await Promise.all([
+      prisma.trainingRecoveryItem.findMany({ where: { departmentId: ctx.departmentId, expiresAt: { gt: new Date() }, entityType: "TRAINING_SHEET" }, select: { entityId: true } }),
+      prisma.trainingClass.findMany({
+        where: { departmentId: ctx.departmentId, status: "COMPLETE", ...(bounds ? { startsAt: { gte: bounds.start, lt: bounds.endExclusive } } : {}) },
+        select: { id: true, startsAt: true, endsAt: true, creditHours: true, roster: { where: { attendance: "PRESENT" }, select: { membershipId: true } } },
+      }),
+    ]);
+    const roster = await prisma.departmentMembership.findMany({ where: { departmentId: ctx.departmentId }, select: { id: true, shift: true } });
+    const shifts = new Map(roster.map(m => [m.id, m.shift || "Unassigned"]));
+    const excluded = new Set(removed.map(r => r.entityId));
+    const byShift = new Map<string, number>();
+    let classHours = 0, personnelHours = 0, count = 0;
+    for (const row of classes) {
+      if (excluded.has(row.id)) continue;
+      count++;
+      const hours = Math.round((row.creditHours > 0 ? row.creditHours : row.endsAt ? Math.max(0, (row.endsAt.getTime() - row.startsAt.getTime()) / 3600000) : 0) * 100) / 100;
+      classHours += hours;
+      const attendees = new Set(row.roster.map(r => r.membershipId).filter(id => id != null && shifts.has(id)));
+      for (const id of attendees) {
+        if (id == null) continue;
+        const shift = shifts.get(id) || "Unassigned";
+        personnelHours += hours;
+        byShift.set(shift, (byShift.get(shift) || 0) + hours);
+      }
+    }
+    return { answer: "Department training (" + (year || "all recorded dates") + "): " + count + " completed classes; " + classHours.toFixed(2) + " class hours; " + personnelHours.toFixed(2) + " member training hours. By current member shift: " + ([...byShift].map(([shift, hours]) => shift + ": " + hours.toFixed(2)).join("; ") || "No recorded attendance.") + ". Guest attendance excluded. Shift totals use current membership shifts, not historical shift assignments.", links: [{ label: "Home", href: "/dashboard" }], source: "facts" };
+  }
+
+  // Use the existing transcript service so attendance and CE validation remain consistent.
+  if (!isAiMutationRequest(question) && /\b(training hours|training transcript|training history|ce hours|ce credits|ce category|continuing education|completed classes)\b/i.test(question)) {
+    assertPermission(ctx, "members.read");
+    const roster = await prisma.departmentMembership.findMany({
+      where: { departmentId: ctx.departmentId, status: "ACTIVE" },
+      select: { id: true, user: { select: { name: true } } },
+    });
+    const matches = matchingTranscriptMembers(question, roster);
+    const links = [{ label: "Members", href: "/members" }];
+    if (matches.length !== 1) return {
+      answer: matches.length > 1 ? "Multiple active members match. Open Members and select the intended member's transcript." : "No active department member matched. Include the full name as shown in Members.",
+      links, source: "facts",
+    };
+    const department = await prisma.department.findUniqueOrThrow({ where: { id: ctx.departmentId }, select: { timezone: true } });
+    const scope = resolveTranscriptScope(question, new Date(), department.timezone);
+    if (!scope.ok) return { answer: scope.message, links, source: "facts" };
+    const year = scope.year;
+    const member = matches[0];
+    const bounds = year ? transcriptYearBounds(year, department.timezone) : undefined;
+    const history = await getMemberTrainingHistory(ctx, member.id, {
+      ...(bounds ? { start: bounds.start.toISOString(), end: new Date(bounds.endExclusive.getTime() - 1).toISOString() } : {}),
+      limit: "1",
+    });
+    const summary = history.summary;
+    if (summary.completedClasses === 0) return { answer: history.memberName + " — no completed training records found for " + (year || "all recorded dates") + ".", links: [...links, { label: "Open " + history.memberName, href: memberProgressPath(member.id) }], source: "facts" };
+    const categories = summary.byTrainingCategory.map((item) => item.category + ": " + item.hours + " hours").join("; ");
+    const ce = summary.byCeCategory.map((item) => item.category + ": " + item.hours + " hours").join("; ");
+    return {
+      answer: [
+        history.memberName + " — " + (year || "all recorded dates") + ": " + summary.completedClasses + " completed classes, " + summary.totalTrainingHours + " training hours and " + summary.totalCeHours + " CE hours.",
+        "Training categories: " + (categories || "No recorded hours."),
+        "CE categories: " + (ce || "No recorded CE allocations."),
+        "CE groups (current mapping): " + (summary.byCeGroup.map(item => item.name + ": " + item.hours + " hours").join("; ") || "No recorded CE groups."),
+        history.discrepancies.length ? history.discrepancies.length + " invalid historical CE allocations excluded; associated training hours remain included. Review the transcript." : "",
+        "Totals reflect completed department training sheets with recorded attendance, not external certification compliance.",
+      ].filter(Boolean).join("\n"),
+      links: [...links, { label: "Open " + history.memberName, href: memberProgressPath(member.id) }],
+      source: "facts",
+    };
+  }
+
   const facts = await departmentFacts(ctx);
   const pendingCount = facts.reduce((sum, row) => sum + row.pendingApproval, 0);
   const overduePeople = facts.filter((row) => row.overdue > 0 || row.operationalStatus === "Needs Attention");
@@ -432,4 +595,53 @@ export async function generateAssignmentDraft(ctx: AuthContext, prompt: string):
 
 export function assignmentRecordHref(assignmentId: string) {
   return assignmentRecordPath(assignmentId);
+}
+
+export async function generateComponentDraft(ctx: AuthContext, kind: string, prompt: string) {
+  if (ctx.role !== "TRAINING_OFFICER" && ctx.role !== "DEPARTMENT_ADMINISTRATOR") throw new HttpError(403, "Training Officer or Department Administrator required.");
+  assertPermission(ctx, "classes.write");
+  if (!["GRADING", "EMS_CE_LIST"].includes(kind) || prompt.trim().length < 10 || prompt.length > 4000) throw new HttpError(400, "Choose a component type and describe the draft in 10–4000 characters.");
+  const schema = kind === "GRADING" ? '{"name":"...", "data":{"gradingConfig":{"writtenTestEnabled":false,"writtenTestPassPercent":null,"ccfEnabled":false,"ccfPassPercent":null},"customFields":[{"label":"...","type":"PASS_FAIL","description":"...","required":true}]}}' : '{"name":"...","data":{"ceGroups":[{"name":"...","categories":["..."]}]}}';
+  try {
+    const raw = await askOpenAi([{role:"developer",content:"Generate a draft reusable training component. Return JSON only matching "+schema+". Allowed grade types: TEXT, NUMBER, PERCENT, PASS_FAIL, LETTER_GRADE, SCORE_1_10, CHECKBOX. Enable standard scores only when requested with explicit thresholds. Do not invent official requirements, accreditation or mandatory CE hours. No personal data. Human review required."},{role:"user",content:prompt}]);
+    const parsed = JSON.parse(raw.slice(raw.indexOf("{"),raw.lastIndexOf("}")+1));
+    return validateComponentDraft(kind, parsed);
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(502, "AI could not produce a valid component draft. Try again or continue manually.");
+  }
+}
+
+export async function generateTrainingTemplateDraft(ctx: AuthContext, kind: string, prompt: string) {
+  if (ctx.role !== "TRAINING_OFFICER" && ctx.role !== "DEPARTMENT_ADMINISTRATOR") throw new HttpError(403, "Training Officer or Department Administrator required.");
+  assertPermission(ctx, "classes.write");
+  if (!["CHECKLIST","SHEET"].includes(kind) || prompt.trim().length < 10 || prompt.length > 4000) throw new HttpError(400, "Describe the draft in 10–4000 characters.");
+  const schema = kind === "CHECKLIST" ? '{"title":"...","description":"...","sections":[{"title":"...","items":[{"title":"...","instructions":"..."}]}]}' : '{"name":"...","defaultTitle":"...","topic":"FIRE","creditHours":0,"notes":"..."}';
+  const str = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0,max) : "";
+  try {
+    const raw = await askOpenAi([{role:"developer",content:"Return JSON only matching "+schema+". Create a draft for human review. Use observable skills and evaluator instructions. For sheets put objectives, equipment, safety considerations, station plan and suggested evaluation in notes. Topic must be EMS, FIRE, HAZMAT, DRIVER, CPR, OFFICER, FACILITY or OTHER. Credit hours only if explicitly requested, otherwise zero. Do not invent official standards, department policies, accreditation, IDs or personnel. Do not save or publish."},{role:"user",content:prompt}]);
+    const p = JSON.parse(raw.slice(raw.indexOf("{"),raw.lastIndexOf("}")+1));
+    if (kind === "CHECKLIST") {
+      const draft = z.object({
+        title: z.string().trim().min(1).max(120),
+        description: z.string().max(1000).optional().default(""),
+        sections: z.array(z.object({
+          title: z.string().trim().min(1).max(120),
+          items: z.array(z.object({ title: z.string().trim().min(1).max(180), instructions: z.string().max(1000).optional().default("") })).min(1).max(30),
+        })).min(1).max(10),
+      }).parse(p);
+      return { title: draft.title, description: draft.description, sections: draft.sections.map((section, i) => ({
+        id: "ai-section-" + i, title: section.title,
+        items: section.items.map((item, j) => ({ id: "ai-item-" + i + "-" + j, ...item, evaluationSteps: [] })),
+      })) };
+    }
+    const name = str(p.name,120);
+    if (!name) throw new Error("Invalid template");
+    const topic = ["EMS","FIRE","HAZMAT","DRIVER","CPR","OFFICER","FACILITY","OTHER"].includes(p.topic) ? String(p.topic) : "OTHER";
+    const categories: Record<string,string> = {EMS:"EMS",FIRE:"COMPANY",HAZMAT:"HAZMAT",DRIVER:"DRIVER",CPR:"EMS",OFFICER:"OFFICER",FACILITY:"FACILITY",OTHER:"OTHER"};
+    return {name,defaultTitle:str(p.defaultTitle,180)||name,topic,trainingCategory:categories[topic],classType:topic==="CPR"?"CPR":"GENERAL",creditHours:typeof p.creditHours==="number" && Number.isFinite(p.creditHours) && p.creditHours>=0 && p.creditHours<=24 ? Math.round(p.creditHours*4)/4 : 0,notes:str(p.notes,4000)};
+  } catch(error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(502,"AI could not produce a valid draft. Try again or continue manually.");
+  }
 }
