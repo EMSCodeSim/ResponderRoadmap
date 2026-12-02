@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { resolveTranscriptScope, matchingTranscriptMembers } from "@/lib/responder-transcript-scope";
+import { resolveTranscriptScope, matchingTranscriptMembers, transcriptYearBounds } from "@/lib/responder-transcript-scope";
 import { validateComponentDraft } from "@/server/services/training-sheet-components";
 import { credentialStatus } from "@/lib/dates";
 import { getMemberTrainingHistory } from "@/server/services/members";
@@ -307,13 +307,15 @@ export async function answerResponderQuestion(
 
   if (!isAiMutationRequest(question) && /\b(department|department-wide|all members|personnel|by shift|each shift)\b/i.test(question) && /\b(training hours|training statistics|training summary|class hours)\b/i.test(question)) {
     assertPermission(ctx, "members.read");
-    const years = [...new Set(question.match(/\b20\d{2}\b/g) || [])];
-    if (years.length > 1 || /\b(month|week|quarter|since|between|before|after|from)\b/i.test(question)) return { answer: "Please request a single calendar year or all-time department training hours.", links: [{ label: "Home", href: "/dashboard" }], source: "facts" };
-    const year = years[0] || (/\blast year\b/i.test(question) ? String(new Date().getUTCFullYear() - 1) : /\bthis year\b/i.test(question) ? String(new Date().getUTCFullYear()) : undefined);
+    const department = await prisma.department.findUniqueOrThrow({ where: { id: ctx.departmentId }, select: { timezone: true } });
+    const scope = resolveTranscriptScope(question, new Date(), department.timezone);
+    if (!scope.ok) return { answer: scope.message, links: [{ label: "Home", href: "/dashboard" }], source: "facts" };
+    const year = scope.year;
+    const bounds = year ? transcriptYearBounds(year, department.timezone) : undefined;
     const [removed, classes] = await Promise.all([
       prisma.trainingRecoveryItem.findMany({ where: { departmentId: ctx.departmentId, expiresAt: { gt: new Date() }, entityType: "TRAINING_SHEET" }, select: { entityId: true } }),
       prisma.trainingClass.findMany({
-        where: { departmentId: ctx.departmentId, status: "COMPLETE", ...(year ? { startsAt: { gte: new Date(year + "-01-01"), lt: new Date(String(Number(year) + 1) + "-01-01") } } : {}) },
+        where: { departmentId: ctx.departmentId, status: "COMPLETE", ...(bounds ? { startsAt: { gte: bounds.start, lt: bounds.endExclusive } } : {}) },
         select: { id: true, startsAt: true, endsAt: true, creditHours: true, roster: { where: { attendance: "PRESENT" }, select: { membershipId: true } } },
       }),
     ]);
@@ -351,12 +353,14 @@ export async function answerResponderQuestion(
       answer: matches.length > 1 ? "Multiple active members match. Open Members and select the intended member's transcript." : "No active department member matched. Include the full name as shown in Members.",
       links, source: "facts",
     };
-    const scope = resolveTranscriptScope(question);
+    const department = await prisma.department.findUniqueOrThrow({ where: { id: ctx.departmentId }, select: { timezone: true } });
+    const scope = resolveTranscriptScope(question, new Date(), department.timezone);
     if (!scope.ok) return { answer: scope.message, links, source: "facts" };
     const year = scope.year;
     const member = matches[0];
+    const bounds = year ? transcriptYearBounds(year, department.timezone) : undefined;
     const history = await getMemberTrainingHistory(ctx, member.id, {
-      ...(year ? { start: year + "-01-01", end: year + "-12-31" } : {}),
+      ...(bounds ? { start: bounds.start.toISOString(), end: new Date(bounds.endExclusive.getTime() - 1).toISOString() } : {}),
       limit: "1",
     });
     const summary = history.summary;
