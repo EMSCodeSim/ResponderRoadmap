@@ -54,3 +54,13 @@ export function formatTrainingSheetDetails(notes: string) {
   append(description, "Training description / notes", legacy);
   return { summary, description };
 }
+
+
+/** Preserve the CSV schema while formatting the internal notes block for people. */
+export function trainingSheetNotesForExport(notes: string): string {
+  if (!notes.includes(trainingFormStart)) return notes;
+  const { summary, description } = formatTrainingSheetDetails(notes);
+  return [...summary, ...description]
+    .map(({ label, value }) => `${label}: ${value}`)
+    .join("\n");
+}

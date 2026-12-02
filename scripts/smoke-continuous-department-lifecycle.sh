@@ -49,10 +49,16 @@ REQ_ID=$(echo "$ASSIGN_DETAIL" | jq -r '.data.sections[0].requirements[0].id')
 [[ -n "$VERSION_ID" && "$VERSION_ID" != null && -n "$REQ_ID" && "$REQ_ID" != null ]]
 echo "$ASSIGN_DETAIL" | jq -e '.data.complete == 0 and .data.progress == 0' >/dev/null
 
-echo 'LIFECYCLE: create class using the SAME published Task Book version'
-CLASS=$(to -X POST "$BASE/api/v1/classes" -d "$(jq -nc --arg version "$VERSION_ID" --arg other "$OTHER_ID" --arg officer "$TO_ID" '{title:"Continuous Lifecycle QR Practical",classType:"GENERAL",trainingCategory:"COMPANY",creditHours:1,checklistVersionId:$version,startsAt:"2026-10-20T12:00:00.000Z",endsAt:"2026-10-20T13:00:00.000Z",location:"QA Station",notes:"Isolated continuous QA field training",membershipIds:[$other],proctorUserIds:[$officer],selfRegistration:true}')")
-CLASS_ID=$(echo "$CLASS" | jq -r '.data.id')
-TOKEN=$(echo "$CLASS" | jq -r '.data.registrationToken')
+echo 'LIFECYCLE: officer saves a QR-off draft before roster and proctor are assigned'
+CLASS=$(to -X POST "$BASE/api/v1/classes/quick-draft" -d "$(jq -nc --arg version "$VERSION_ID" '{title:"QA Recruit Pilot - QR Practical",classType:"GENERAL",trainingCategory:"COMPANY",checklistVersionId:$version,startsAt:"2026-12-02T11:52:00-07:00"}')")
+CLASS_ID=$(echo "$CLASS" | jq -er '.data.id')
+echo "$CLASS" | jq -e '.data | .status == "DRAFT" and .registrationToken == null and .registrationEnabled == false and (.roster|length) == 0 and (.proctors|length) == 0 and (.startsAt|startswith("2026-12-02T18:52:00"))' >/dev/null
+to "$BASE/api/v1/classes/$CLASS_ID/close-validation" | jq -e '.data.canClose == false and (.data.missing | any(.code == "ROSTER")) and (.data.missing | any(.code == "INSTRUCTOR"))' >/dev/null
+expect_status 409 -b "$TO_COOKIE" -c "$TO_COOKIE" "$BASE/api/v1/classes/$CLASS_ID/export.csv"
+to -X POST "$BASE/api/v1/classes/$CLASS_ID/proctors" -d "$(jq -nc --arg id "$TO_ID" '{proctorUserId:$id}')" | jq -e --arg id "$TO_ID" '.data.proctors | any(.userId == $id)' >/dev/null
+to -X POST "$BASE/api/v1/classes/$CLASS_ID/roster/import" -d "$(jq -nc --arg id "$OTHER_ID" '{membershipIds:[$id]}')" >/dev/null
+OPEN=$(to -X POST "$BASE/api/v1/classes/$CLASS_ID/registration" -d '{"action":"OPEN"}')
+TOKEN=$(echo "$OPEN" | jq -er '.data.registrationToken')
 [[ ${#TOKEN} -eq 64 ]]
 app -X POST "$BASE/api/v1/app/classes/register/$TOKEN" | jq -e '.data.registered == true' >/dev/null
 app -X POST "$BASE/api/v1/app/classes/register/$TOKEN" | jq -e '.data.registered == true and .data.alreadyRegistered == true' >/dev/null
@@ -63,6 +69,7 @@ E2=$(echo "$DETAIL" | jq -r --arg id "$OTHER_ID" '.data.roster[] | select(.membe
 echo "$DETAIL" | jq -e --arg skill "$REQ_ID" '[.data.sections[].skills[] | select(.id == $skill)] | length == 1' >/dev/null
 
 echo 'LIFECYCLE: record independent pass and fail, without implicit Task Book credit'
+to -X POST "$BASE/api/v1/classes/$CLASS_ID/status" -d '{"status":"ACTIVE"}' | jq -e '.data.status == "ACTIVE"' >/dev/null
 for enrollment in "$E1" "$E2"; do
   to -X POST "$BASE/api/v1/classes/$CLASS_ID/roster/$enrollment" -d '{"attendance":"PRESENT"}' >/dev/null
 done
@@ -78,6 +85,10 @@ mem "$BASE/api/v1/assignments/$ASSIGN_ID" | jq -e '.data.complete == 0 and .data
 
 echo 'LIFECYCLE: instructor approval gates evidence; RMS entry is a separate acknowledgement'
 expect_status 409 -b "$TO_COOKIE" -c "$TO_COOKIE" -H 'Content-Type: application/json' -X POST "$BASE/api/v1/app/training-sheets/$CLASS_ID/rms-entered" -d '{"reference":"QA-EARLY"}'
+NOTES=$(printf 'Fictional recruit pilot; do not enter in a live RMS.\n\n[TRAINING SHEET DETAILS]\n%s\n[END TRAINING SHEET DETAILS]' '{"station":"QA-181","shift":"A","objectives":"Verify the skill workflow.","narrative":"Two fictional recruits checked in."}')
+DOC=$(jq -nc --arg notes "$NOTES" '{startsAt:"2026-12-02T11:52:00-07:00",endsAt:"2026-12-02T12:52:00-07:00",location:"QA Station only",station:"QA-181",shift:"A",notes:$notes,creditHours:1}')
+to -X PATCH "$BASE/api/v1/app/training-sheets/$CLASS_ID/documentation" -d "$DOC" | jq -e '.data | (.startsAt|startswith("2026-12-02T18:52:00")) and (.endsAt|startswith("2026-12-02T19:52:00")) and .station == "QA-181" and .shift == "A" and .creditHours == 1' >/dev/null
+to "$BASE/api/v1/classes/$CLASS_ID/close-validation" | jq -e '.data.canClose == true' >/dev/null
 to -X POST "$BASE/api/v1/classes/$CLASS_ID/status" -d '{"status":"COMPLETE"}' | jq -e '.data.status == "COMPLETE"' >/dev/null
 BEFORE=$(app "$BASE/api/v1/app/assignments/$ASSIGN_ID/training-evidence")
 echo "$BEFORE" | jq -e --arg id "$RESULT_ID" '[.data.items[] | select(.id == $id)] | length == 0' >/dev/null
@@ -85,6 +96,33 @@ to -X POST "$BASE/api/v1/app/training-sheets/$CLASS_ID/approve" | jq -e '.data.r
 EVIDENCE=$(app "$BASE/api/v1/app/assignments/$ASSIGN_ID/training-evidence")
 echo "$EVIDENCE" | jq -e --arg id "$RESULT_ID" --arg skill "$REQ_ID" '.data.items | any(.id == $id and .requirementId == $skill and .verification == "INSTRUCTOR_APPROVED_SOURCE")' >/dev/null
 echo "$EVIDENCE" | jq -e --arg id "$OTHER_RESULT_ID" '[.data.items[] | select(.id == $id)] | length == 0' >/dev/null
+echo 'LIFECYCLE: approved export preserves each result and the exact training duration'
+to "$BASE/api/v1/reports/class-training-sheet/$CLASS_ID" | jq -e '
+  .data.training.status == "COMPLETE"
+  and .data.training.creditHours == 1
+  and ([.data.rows[].finalResult] | sort) == ["FAIL","PASS"]
+  and ([.data.rows[].attendance] | unique) == ["PRESENT"]
+  and (.data.rows | length) == 2' >/dev/null
+to "$BASE/api/v1/classes/$CLASS_ID/export.csv" >"$BODY"
+python3 - "$BODY" <<'CSV_CHECK'
+import csv
+import sys
+
+with open(sys.argv[1], newline="", encoding="utf-8") as f:
+    rows = list(csv.DictReader(f))
+assert len(rows) == 2 and len({row["Member"] for row in rows}) == 2
+assert sorted(row["Final Result"] for row in rows) == ["FAIL", "PASS"]
+assert sorted(row["Skill Result"] for row in rows) == ["FAIL", "PASS"]
+assert all(row["Attendance"] == "PRESENT" and row["Hours"] == "1" for row in rows)
+assert all(row["Start"] == "2026-12-02T18:52:00.000Z" and row["End"] == "2026-12-02T19:52:00.000Z" for row in rows)
+assert any(row["Skill Result"] == "FAIL" and row["Skill Notes"] == "Requires remediation" for row in rows)
+for row in rows:
+    notes = row["Training Notes"]
+    assert "[TRAINING SHEET DETAILS]" not in notes and "[END TRAINING SHEET DETAILS]" not in notes
+    assert "Station: QA-181" in notes and "Shift: A" in notes
+    assert "Objectives: Verify the skill workflow." in notes and "Narrative: Two fictional recruits checked in." in notes
+    assert "Fictional recruit pilot; do not enter in a live RMS." in notes
+CSV_CHECK
 to -X POST "$BASE/api/v1/app/training-sheets/$CLASS_ID/rms-entered" -d '{"reference":"QA-RMS-LIFECYCLE"}' | jq -e '.data.rmsStatus == "RMS_ENTERED" and .data.rmsReference == "QA-RMS-LIFECYCLE"' >/dev/null
 
 echo 'LIFECYCLE: reject cross-member evidence; link exact source and require evaluator decision'

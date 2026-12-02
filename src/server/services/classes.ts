@@ -4,6 +4,7 @@ import { normalizeGuestRegistration, US_STATES, type RegistrationCustomField } f
 import { canViewClassRecord, classListScope } from "@/lib/class-access";
 import { EMS_CE_CATEGORIES } from "@/lib/ems-ce-categories";
 import { getPrebuiltTrainingSystem } from "@/lib/training-systems";
+import { trainingSheetNotesForExport } from "@/lib/training-sheet-report-details";
 import { HttpError, writeActivity, writeAudit } from "@/server/http";
 import { assertPermission, hasPermission, type AuthContext } from "@/server/permissions";
 import { approvedEvaluatorWhere, assertApprovedEvaluator } from "@/server/services/evaluators";
@@ -676,6 +677,7 @@ export async function getClassCsvExport(ctx: AuthContext, classId: string) {
     "Checklist","Skill","Skill Required","Skill Result","Skill Score","Evaluator","Evaluated At","Skill Notes","Training Notes",
   ];
   const department = await prisma.department.findUnique({ where: { id: ctx.departmentId }, select: { name: true } });
+  const trainingNotes = trainingSheetNotesForExport(detail.notes || "");
   const rows: string[][] = [];
   for (const member of detail.roster) {
     const results = member.results.length ? member.results : [{ requirementId: "", result: "", numericScore: null, notes: "", evaluatorName: "", evaluatedAt: null }];
@@ -689,7 +691,7 @@ export async function getClassCsvExport(ctx: AuthContext, classId: string) {
         member.name, member.rank || "", member.email, member.attendance, member.finalResult,
         member.completedAt?.toISOString() || "", detail.checklistTitle,
         skill?.title || "", skill?.required ? "YES" : "", result.result || "", result.numericScore == null ? "" : String(result.numericScore),
-        result.evaluatorName || "", result.evaluatedAt?.toISOString() || "", result.notes || "", detail.notes || "",
+        result.evaluatorName || "", result.evaluatedAt?.toISOString() || "", result.notes || "", trainingNotes,
       ]);
     }
   }

@@ -2,7 +2,7 @@ import React, { type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import ClassTrainingSheetPage from "./page";
-import { formatTrainingSheetDetails } from "./training-details";
+import { formatTrainingSheetDetails } from "@/lib/training-sheet-report-details";
 
 const mocked = vi.hoisted(() => ({ downloadCsv: vi.fn(), sheet: null as unknown }));
 

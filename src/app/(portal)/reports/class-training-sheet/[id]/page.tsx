@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import { api, downloadCsv } from "@/lib/api";
 import { Badge, Button, Card, PageHeader } from "@/components/ui";
 import { formatDate, formatDateTime } from "@/lib/dates";
-import { formatTrainingSheetDetails, type TrainingSheetDetail } from "./training-details";
+import { formatTrainingSheetDetails, type TrainingSheetDetail } from "@/lib/training-sheet-report-details";
 
 type TrainingSheet = {
   generatedAt: string;
