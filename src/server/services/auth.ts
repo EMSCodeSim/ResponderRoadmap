@@ -217,7 +217,7 @@ export async function register(input: { name: string; email: string; password: s
       const freeDepartment = await tx.department.create({
         data: {
           name: organizationName,
-          acquisitionSource: input.acquisitionSource === "starter-kit-2027" ? "starter-kit-2027" : null,
+          acquisitionSource: input.acquisitionSource === "starter-kit-2027" || input.acquisitionSource === "ems-ce-planner-2027" ? input.acquisitionSource : null,
           plan: "FREE",
           publicId: `FREE-${randomBytes(8).toString("hex").toUpperCase()}`,
           joinCode: `FREE-${randomBytes(8).toString("hex").toUpperCase()}`,
