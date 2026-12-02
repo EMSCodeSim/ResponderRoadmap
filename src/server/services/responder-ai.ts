@@ -1,3 +1,4 @@
+import { credentialStatus } from "@/lib/dates";
 import { getMemberTrainingHistory } from "@/server/services/members";
 import { HttpError } from "@/server/http";
 import { assertPermission, hasPermission, type AuthContext } from "@/server/permissions";
@@ -218,6 +219,63 @@ export async function answerResponderQuestion(
   const page = String(input.page || "/dashboard").slice(0, 180);
   if (question.length < 3) throw new HttpError(400, "Ask a question about Task Books, Assignments, Evaluations, or Member Progress.");
   if (question.length > 2000) throw new HttpError(400, "Keep the question under 2,000 characters.");
+
+  if (!isAiMutationRequest(question) && /\b(certifications?|certificates?|credentials?)\b/i.test(question) && /expir|missing date|attention/i.test(question)) {
+    assertPermission(ctx, "members.read");
+    const rows = await prisma.credential.findMany({
+      where: { departmentId: ctx.departmentId, membership: { status: "ACTIVE", departmentId: ctx.departmentId } },
+      include: { membership: { include: { user: { select: { name: true } } } } },
+    });
+    const groups = new Map<string, typeof rows>();
+    for (const row of rows) {
+      const key = row.membershipId + ":" + (row.credentialTypeId || row.credentialName.toLowerCase());
+      groups.set(key, [...(groups.get(key) || []), row]);
+    }
+    const windowMatch = question.match(/\b(\d+)\s+days?\b/i);
+    const window = windowMatch ? Number(windowMatch[1]) : 60;
+    const issues = [...groups.values()].flatMap(group => {
+      const dated = group.map(row => ({ row, status: credentialStatus(row.expirationDate, undefined, row.doesNotExpire) }));
+      const missing = dated.find(x => x.status.health === "missing");
+      const current = dated.some(x => x.row.doesNotExpire || (x.status.daysUntil !== null && x.status.daysUntil > window));
+      const issue = missing || (!current ? dated.find(x => x.status.health === "expired") || dated.find(x => x.status.daysUntil !== null && x.status.daysUntil >= 0 && x.status.daysUntil <= window) : undefined);
+      return issue ? [issue] : [];
+    });
+    const links = [{ label: "Members", href: "/members" }];
+    return { answer: "Department certification attention (expired, missing dates or expiring within " + window + " days): " + issues.length + " credential groups. " + (issues.slice(0, 30).map(x => x.row.membership.user.name + " — " + x.row.credentialName + ": " + (x.status.daysUntil !== null && x.status.daysUntil >= 0 ? "Expires in " + x.status.daysUntil + " days" : x.status.label)).join("; ") || "No matching records.") + (issues.length > 30 ? " Showing first 30; review Members for the remainder." : "") + " This is recorded expiration status, not verification of qualification.", links, source: "facts" };
+  }
+
+  if (!isAiMutationRequest(question) && /\b(department|department-wide|all members|personnel|by shift|each shift)\b/i.test(question) && /\b(training hours|training statistics|training summary|class hours)\b/i.test(question)) {
+    assertPermission(ctx, "members.read");
+    const years = [...new Set(question.match(/\b20\d{2}\b/g) || [])];
+    if (years.length > 1 || /\b(month|week|quarter|since|between|before|after|from)\b/i.test(question)) return { answer: "Please request a single calendar year or all-time department training hours.", links: [{ label: "Home", href: "/dashboard" }], source: "facts" };
+    const year = years[0] || (/\blast year\b/i.test(question) ? String(new Date().getUTCFullYear() - 1) : /\bthis year\b/i.test(question) ? String(new Date().getUTCFullYear()) : undefined);
+    const [removed, classes] = await Promise.all([
+      prisma.trainingRecoveryItem.findMany({ where: { departmentId: ctx.departmentId, expiresAt: { gt: new Date() }, entityType: "TRAINING_SHEET" }, select: { entityId: true } }),
+      prisma.trainingClass.findMany({
+        where: { departmentId: ctx.departmentId, status: "COMPLETE", ...(year ? { startsAt: { gte: new Date(year + "-01-01"), lt: new Date(String(Number(year) + 1) + "-01-01") } } : {}) },
+        select: { id: true, startsAt: true, endsAt: true, creditHours: true, roster: { where: { attendance: "PRESENT" }, select: { membershipId: true } } },
+      }),
+    ]);
+    const roster = await prisma.departmentMembership.findMany({ where: { departmentId: ctx.departmentId }, select: { id: true, shift: true } });
+    const shifts = new Map(roster.map(m => [m.id, m.shift || "Unassigned"]));
+    const excluded = new Set(removed.map(r => r.entityId));
+    const byShift = new Map<string, number>();
+    let classHours = 0, personnelHours = 0, count = 0;
+    for (const row of classes) {
+      if (excluded.has(row.id)) continue;
+      count++;
+      const hours = Math.round((row.creditHours > 0 ? row.creditHours : row.endsAt ? Math.max(0, (row.endsAt.getTime() - row.startsAt.getTime()) / 3600000) : 0) * 100) / 100;
+      classHours += hours;
+      const attendees = new Set(row.roster.map(r => r.membershipId).filter(id => id != null && shifts.has(id)));
+      for (const id of attendees) {
+        if (id == null) continue;
+        const shift = shifts.get(id) || "Unassigned";
+        personnelHours += hours;
+        byShift.set(shift, (byShift.get(shift) || 0) + hours);
+      }
+    }
+    return { answer: "Department training (" + (year || "all recorded dates") + "): " + count + " completed classes; " + classHours.toFixed(2) + " class hours; " + personnelHours.toFixed(2) + " member training hours. By current member shift: " + ([...byShift].map(([shift, hours]) => shift + ": " + hours.toFixed(2)).join("; ") || "No recorded attendance.") + ". Guest attendance excluded. Shift totals use current membership shifts, not historical shift assignments.", links: [{ label: "Home", href: "/dashboard" }], source: "facts" };
+  }
 
   // Use the existing transcript service so attendance and CE validation remain consistent.
   if (!isAiMutationRequest(question) && /\b(training hours|training transcript|training history|ce hours|ce credits|ce category|continuing education|completed classes)\b/i.test(question)) {
