@@ -220,6 +220,48 @@ export async function answerResponderQuestion(
   if (question.length < 3) throw new HttpError(400, "Ask a question about Task Books, Assignments, Evaluations, or Member Progress.");
   if (question.length > 2000) throw new HttpError(400, "Keep the question under 2,000 characters.");
 
+  if (!isAiMutationRequest(question) && /\b(qualifications?|authorization|qualification gaps?|qualified)\b/i.test(question)) {
+    assertPermission(ctx, "members.read");
+    const [roles, members, credentials, assignments, authorizations] = await Promise.all([
+      prisma.operationalRole.findMany({ where: { departmentId: ctx.departmentId, archived: false } }),
+      prisma.departmentMembership.findMany({ where: { departmentId: ctx.departmentId, status: "ACTIVE" }, select: { id: true, user: { select: { name: true } } } }),
+      prisma.credential.findMany({ where: { departmentId: ctx.departmentId } }),
+      prisma.taskBookAssignment.findMany({ where: { departmentId: ctx.departmentId }, include: { version: { include: { template: true, sections: { include: { requirements: true } } } }, completions: true } }),
+      prisma.memberOperationalAuthorization.findMany({ where: { departmentId: ctx.departmentId } }),
+    ]);
+    const links = [{ label: "Members", href: "/members" }];
+    const lower = question.toLowerCase();
+    const namedMembers = members.filter(m => m.user.name.trim() && lower.includes(m.user.name.toLowerCase()));
+    const namedRoles = roles.filter(r => r.name.trim() && lower.includes(r.name.toLowerCase()));
+    if (namedMembers.length !== 1 || namedRoles.length !== 1) return { answer: "Include one active member's full name and one exact department qualification name. Available qualifications: " + (roles.map(r => r.name).join("; ") || "None configured."), links, source: "facts" };
+    const member = namedMembers[0], role = namedRoles[0];
+    const parse = (value: string) => { const v: unknown = JSON.parse(value); if (!Array.isArray(v) || !v.every(x => typeof x === "string")) throw new Error("Invalid qualification requirements"); return v as string[]; };
+    let requiredCredentials: string[], requiredBooks: string[], requiredSkills: string[];
+    try { requiredCredentials = parse(role.credentialTypeIdsJson); requiredBooks = parse(role.taskBookTemplateIdsJson); requiredSkills = parse(role.requirementIdsJson); } catch { return { answer: "Qualification configuration is invalid; review department settings.", links, source: "facts" }; }
+    const today = new Date(new Date().toISOString().slice(0, 10)).getTime();
+    const own = assignments.filter(a => a.membershipId === member.id);
+    const validCredentials = new Set(credentials.filter(c => c.membershipId === member.id && c.verificationStatus === "VERIFIED" && (c.doesNotExpire || (c.expirationDate && c.expirationDate.getTime() >= today))).map(c => c.credentialTypeId));
+    const completedBooks = new Set(own.filter(a => a.status === "COMPLETE").map(a => a.version.templateId));
+    const approvedSkills = new Set(own.flatMap(a => a.completions.filter(c => c.status === "APPROVED").map(c => c.requirementId)));
+    const missingCredentials = requiredCredentials.filter(id => !validCredentials.has(id));
+    const missingBooks = requiredBooks.filter(id => !completedBooks.has(id));
+    const missingSkills = requiredSkills.filter(id => !approvedSkills.has(id));
+    const types = await prisma.credentialType.findMany({ where: { departmentId: ctx.departmentId } });
+    const templates = await prisma.taskBookTemplate.findMany({ where: { departmentId: ctx.departmentId } });
+    const skills = assignments.flatMap(a => a.version.sections.flatMap(section => section.requirements));
+    const auth = authorizations.filter(a => a.membershipId === member.id && a.roleId === role.id);
+    const describe = (ids: string[], lookup: (id: string) => string | undefined) => ids.map(id => lookup(id) || "Unresolved configured requirement").join("; ") || "None";
+    return { answer: [
+      member.user.name + " — " + role.name,
+      requiredCredentials.length + requiredBooks.length + requiredSkills.length === 0 ? "No evidence requirements configured; readiness cannot be inferred." : "Recorded evidence gaps:",
+      "Missing valid verified credentials: " + describe(missingCredentials, id => types.find(t => t.id === id)?.name),
+      "Incomplete required Task Books: " + describe(missingBooks, id => templates.find(t => t.id === id)?.title),
+      "Missing approved competencies: " + describe(missingSkills, id => skills.find(t => t.id === id)?.title),
+      "Recorded authorization: " + (auth.map(a => a.status + (a.reviewDate && a.reviewDate.getTime() < today ? " (review overdue)" : "")).join("; ") || "No authorization recorded."),
+      "Evidence is not authorization. Only the department can determine and approve qualification.",
+    ].join("\n"), links: [...links, { label: "Open " + member.user.name, href: memberProgressPath(member.id) }], source: "facts" };
+  }
+
   if (!isAiMutationRequest(question) && /\b(certifications?|certificates?|credentials?)\b/i.test(question) && /expir|missing date|attention/i.test(question)) {
     assertPermission(ctx, "members.read");
     const rows = await prisma.credential.findMany({
