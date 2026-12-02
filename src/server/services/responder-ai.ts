@@ -1,3 +1,4 @@
+import { getMemberTrainingHistory } from "@/server/services/members";
 import { HttpError } from "@/server/http";
 import { assertPermission, hasPermission, type AuthContext } from "@/server/permissions";
 import { assignmentRecordPath, createAssignmentPath, createTaskBookPath, memberProgressPath } from "@/lib/routes";
@@ -217,6 +218,50 @@ export async function answerResponderQuestion(
   const page = String(input.page || "/dashboard").slice(0, 180);
   if (question.length < 3) throw new HttpError(400, "Ask a question about Task Books, Assignments, Evaluations, or Member Progress.");
   if (question.length > 2000) throw new HttpError(400, "Keep the question under 2,000 characters.");
+
+  // Use the existing transcript service so attendance and CE validation remain consistent.
+  if (!isAiMutationRequest(question) && /\b(training hours|training transcript|training history|ce hours|ce credits|ce category|continuing education|completed classes)\b/i.test(question)) {
+    assertPermission(ctx, "members.read");
+    const roster = await prisma.departmentMembership.findMany({
+      where: { departmentId: ctx.departmentId, status: "ACTIVE" },
+      select: { id: true, user: { select: { name: true } } },
+    });
+    const normalized = question.toLowerCase();
+    const matches = roster.filter((member) => {
+      const name = member.user.name.trim().toLowerCase();
+      return name.length > 0 && normalized.includes(name);
+    });
+    const links = [{ label: "Members", href: "/members" }];
+    if (matches.length !== 1) return {
+      answer: "Please include exactly one active member's full name as shown in Members. Department-wide transcript analysis is not yet supported.",
+      links, source: "facts",
+    };
+    const years = [...new Set(question.match(/\b20\d{2}\b/g) || [])];
+    if (years.length > 1 || /\b(last|past|this|next)\s+(month|week|quarter|\d+\s+(days?|months?|years?))\b/i.test(question) || /\b(between|since|before|after|from)\b/i.test(question)) return {
+      answer: "Please ask for a single calendar year or all-time training history. Custom date ranges are available in the member transcript.",
+      links, source: "facts",
+    };
+    const year = years[0] || (/\blast year\b/i.test(question) ? String(new Date().getUTCFullYear() - 1) : /\bthis year\b/i.test(question) ? String(new Date().getUTCFullYear()) : undefined);
+    const member = matches[0];
+    const history = await getMemberTrainingHistory(ctx, member.id, {
+      ...(year ? { start: year + "-01-01", end: year + "-12-31" } : {}),
+      limit: "1",
+    });
+    const summary = history.summary;
+    const categories = summary.byTrainingCategory.map((item) => item.category + ": " + item.hours + " hours").join("; ");
+    const ce = summary.byCeCategory.map((item) => item.category + ": " + item.hours + " hours").join("; ");
+    return {
+      answer: [
+        history.memberName + " — " + (year || "all recorded dates") + ": " + summary.completedClasses + " completed classes, " + summary.totalTrainingHours + " training hours and " + summary.totalCeHours + " CE hours.",
+        "Training categories: " + (categories || "No recorded hours."),
+        "CE categories: " + (ce || "No recorded CE allocations."),
+        history.discrepancies.length ? history.discrepancies.length + " historical CE allocation discrepancies excluded; review the transcript." : "",
+        "Totals reflect completed department training sheets with recorded attendance, not external certification compliance.",
+      ].filter(Boolean).join("\n"),
+      links: [...links, { label: "Open " + history.memberName, href: memberProgressPath(member.id) }],
+      source: "facts",
+    };
+  }
 
   const facts = await departmentFacts(ctx);
   const pendingCount = facts.reduce((sum, row) => sum + row.pendingApproval, 0);
