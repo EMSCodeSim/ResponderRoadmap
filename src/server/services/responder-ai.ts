@@ -610,3 +610,32 @@ export async function generateComponentDraft(ctx: AuthContext, kind: string, pro
     throw new HttpError(502, "AI could not produce a valid component draft. Try again or continue manually.");
   }
 }
+
+export async function generateTrainingTemplateDraft(ctx: AuthContext, kind: string, prompt: string) {
+  if (ctx.role !== "TRAINING_OFFICER" && ctx.role !== "DEPARTMENT_ADMINISTRATOR") throw new HttpError(403, "Training Officer or Department Administrator required.");
+  assertPermission(ctx, "classes.write");
+  if (!["CHECKLIST","SHEET"].includes(kind) || prompt.trim().length < 10 || prompt.length > 4000) throw new HttpError(400, "Describe the draft in 10–4000 characters.");
+  const schema = kind === "CHECKLIST" ? '{"title":"...","description":"...","sections":[{"title":"...","items":[{"title":"...","instructions":"..."}]}]}' : '{"name":"...","defaultTitle":"...","topic":"FIRE","creditHours":0,"notes":"..."}';
+  const str = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0,max) : "";
+  try {
+    const raw = await askOpenAi([{role:"developer",content:"Return JSON only matching "+schema+". Create a draft for human review. Use observable skills and evaluator instructions. For sheets put objectives, equipment, safety considerations, station plan and suggested evaluation in notes. Topic must be EMS, FIRE, HAZMAT, DRIVER, CPR, OFFICER, FACILITY or OTHER. Credit hours only if explicitly requested, otherwise zero. Do not invent official standards, department policies, accreditation, IDs or personnel. Do not save or publish."},{role:"user",content:prompt}]);
+    const p = JSON.parse(raw.slice(raw.indexOf("{"),raw.lastIndexOf("}")+1));
+    if (kind === "CHECKLIST") {
+      const title = str(p.title,120);
+      const sections = (Array.isArray(p.sections) ? p.sections : []).slice(0,10).map((s: any,i: number) => ({
+        id: "ai-section-"+i, title: str(s?.title,120),
+        items: (Array.isArray(s?.items) ? s.items : []).slice(0,30).map((x: any,j: number) => ({id:"ai-item-"+i+"-"+j,title:str(x?.title,180),instructions:str(x?.instructions,1000),evaluationSteps:[]})).filter((x: {title:string})=>x.title)
+      })).filter((s: {title:string;items:unknown[]})=>s.title && s.items.length);
+      if (!title || !sections.length) throw new Error("Invalid checklist");
+      return {title,description:str(p.description,1000),sections};
+    }
+    const name = str(p.name,120);
+    if (!name) throw new Error("Invalid template");
+    const topic = ["EMS","FIRE","HAZMAT","DRIVER","CPR","OFFICER","FACILITY","OTHER"].includes(p.topic) ? String(p.topic) : "OTHER";
+    const categories: Record<string,string> = {EMS:"EMS",FIRE:"COMPANY",HAZMAT:"HAZMAT",DRIVER:"DRIVER",CPR:"EMS",OFFICER:"OFFICER",FACILITY:"FACILITY",OTHER:"OTHER"};
+    return {name,defaultTitle:str(p.defaultTitle,180)||name,topic,trainingCategory:categories[topic],classType:topic==="CPR"?"CPR":"GENERAL",creditHours:typeof p.creditHours==="number" && Number.isFinite(p.creditHours) && p.creditHours>=0 && p.creditHours<=24 ? Math.round(p.creditHours*4)/4 : 0,notes:str(p.notes,4000)};
+  } catch(error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(502,"AI could not produce a valid draft. Try again or continue manually.");
+  }
+}
