@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchingTranscriptMembers, resolveTranscriptScope } from "./responder-transcript-scope";
+import { matchingTranscriptMembers, resolveTranscriptScope, transcriptYearBounds } from "./responder-transcript-scope";
 
 describe("transcript scope", () => {
   const now = new Date("2026-12-02T12:00:00Z");
@@ -23,5 +23,16 @@ describe("transcript identity", () => {
   });
   it("does not silently resolve overlapping full names", () => {
     expect(matchingTranscriptMembers("John Smith Jr. training hours", [member("John Smith"), member("John Smith Jr.")])).toHaveLength(2);
+  });
+});
+
+describe("department timezone", () => {
+  it("uses Colorado midnight at both calendar boundaries", () => {
+    const bounds = transcriptYearBounds("2026", "America/Denver");
+    expect(bounds.start.toISOString()).toBe("2026-01-01T07:00:00.000Z");
+    expect(bounds.endExclusive.toISOString()).toBe("2027-01-01T07:00:00.000Z");
+  });
+  it("resolves relative year in department timezone", () => {
+    expect(resolveTranscriptScope("this year", new Date("2027-01-01T03:00:00Z"), "America/Denver")).toEqual({ ok: true, year: "2026" });
   });
 });
