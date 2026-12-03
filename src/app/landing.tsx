@@ -455,7 +455,10 @@ export function LandingPage() {
             <p className="font-medium text-white/75">Responder Roadmap</p>
             <p className="mt-1">Department qualifications, competency tracking, and field training records for Fire & EMS.</p>
           </div>
-          <a href={APP_STORE_URL} target="_blank" rel="noreferrer" className="font-medium text-white/65 hover:text-white">Responder Roadmap for iPhone</a>
+          <div className="flex flex-col gap-2">
+            <p className="text-white/75">Questions or support? <a href="mailto:EMSCodeSim@gmail.com?subject=%5BResponder%20Roadmap%5D%20Support" className="font-medium text-sky-300 underline underline-offset-4 hover:text-white">EMSCodeSim@gmail.com</a></p>
+            <a href={APP_STORE_URL} target="_blank" rel="noreferrer" className="font-medium text-white/65 hover:text-white">Responder Roadmap for iPhone</a>
+          </div>
         </div>
       </footer>
     </div>
