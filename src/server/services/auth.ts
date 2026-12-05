@@ -217,7 +217,7 @@ export async function register(input: { name: string; email: string; password: s
       const freeDepartment = await tx.department.create({
         data: {
           name: organizationName,
-          acquisitionSource: input.acquisitionSource === "starter-kit-2027" || input.acquisitionSource === "ems-ce-planner-2027" ? input.acquisitionSource : null,
+          acquisitionSource: input.acquisitionSource === "starter-kit-2027" || input.acquisitionSource === "ems-ce-planner-2027" || (typeof input.acquisitionSource === "string" && /^rbc[.]responderroadmap[.](c[0-9]{1,16})[.](instagram|facebook|linkedin|youtube|tiktok)$/.test(input.acquisitionSource)) || (typeof input.acquisitionSource === "string" && /^rbc[.]personal_roadmap[.](instagram|facebook|linkedin|newsletter|classroom)$/.test(input.acquisitionSource)) ? input.acquisitionSource : null,
           plan: "FREE",
           publicId: `FREE-${randomBytes(8).toString("hex").toUpperCase()}`,
           joinCode: `FREE-${randomBytes(8).toString("hex").toUpperCase()}`,
