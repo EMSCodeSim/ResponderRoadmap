@@ -33,7 +33,7 @@ function normalizeCeCredits(value: unknown, allowedCustomCategories: ReadonlySet
     const hours = Number(item.hours ?? 0);
     if (!category || (!EMS_CE_GROUPS.has(category) && !allowedCustomCategories.has(category))) throw new HttpError(400, "Choose a valid training credit category.");
     if (!Number.isFinite(hours) || hours < 0 || hours > 24) throw new HttpError(400, "Each credit category must be between 0 and 24 hours.");
-    if (hours > 0) totals.set(category, (totals.get(category) || 0) + hours);
+    totals.set(category, (totals.get(category) || 0) + hours);
   }
   const allocations = [...totals].map(([category, hours]) => ({ category, hours: Math.round(hours * 100) / 100 }));
   if (allocations.reduce((sum, item) => sum + item.hours, 0) > 24) throw new HttpError(400, "Credit category allocations cannot exceed 24 hours per training sheet.");
@@ -354,7 +354,7 @@ export async function createClass(
   const componentCategories = componentGroups.flatMap((group) => (group.categories || []).map((category) => `${String(group.name || "").trim()} — ${String(category).trim()}`.slice(0, 80)));
   const legacyComponentCategories = Array.isArray(ceComponentData.ceCredits) ? (ceComponentData.ceCredits as Array<{ category?: string }>).flatMap((item) => { const category = String(item.category || "").trim(); return [category, `EMS — ${category}`.slice(0, 80)]; }) : [];
   const allowedCustomCategories = new Set([...(ceComponent ? [...componentCategories, ...legacyComponentCategories] : []), ...templateCategories]);
-  const creditSource = ceComponentData.ceCredits ?? templateCeCredits;
+  const creditSource = ceComponentData.ceCredits ?? (ceComponent ? componentCategories.map((category) => ({ category, hours: 0 })) : templateCeCredits);
   const ceCredits = input.ceCredits === undefined
     ? normalizeCeCredits(creditSource, allowedCustomCategories)
     : normalizeCeCredits(input.ceCredits, allowedCustomCategories);
@@ -1367,6 +1367,9 @@ export async function updateClassDocumentation(
   const ceCredits = input.ceCredits === undefined ? normalizeCeCredits(existingCeCredits, allowedCustomCategories) : normalizeCeCredits(input.ceCredits, allowedCustomCategories);
   if (template && ceCredits.some((item) => !allowedCustomCategories.has(item.category))) {
     throw new HttpError(400, "Choose a training credit category from the selected Training Sheet template.");
+  }
+  if (endsAt && ceCredits.reduce((sum, item) => sum + item.hours, 0) > Math.round((endsAt.getTime() - startsAt.getTime()) / 900000) / 4) {
+    throw new HttpError(400, "Assigned CE credit cannot exceed the rounded training duration.");
   }
   // Training duration and CE allocations are separate. Preserve the class
   // duration entered at closeout even when EMS CE hours are allocated.
