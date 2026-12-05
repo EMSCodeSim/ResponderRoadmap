@@ -61,6 +61,9 @@ export function documentationInputBlockers(draft: CloseoutDraft, requireEnd = fa
       draft.ceHours.reduce((sum, hours) => sum + hours, 0) > 24) {
     blockers.push({ code: "CE_HOURS", message: "Total continuing education allocations cannot exceed 24 hours." });
   }
+  if (Number.isFinite(start) && Number.isFinite(end) && end >= start && draft.ceHours.reduce((sum, hours) => sum + hours, 0) > Math.round((end - start) / 900000) / 4) {
+    blockers.push({ code: "CE_DURATION", message: "Assigned CE credit cannot exceed the rounded training duration." });
+  }
   return blockers;
 }
 
