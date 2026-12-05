@@ -40,7 +40,10 @@ expect_page "$BASE/department-interest"
 HOMEPAGE_HTML=$(curl -fsS "$BASE/")
 echo "$HOMEPAGE_HTML" | grep -q 'Connect field training to verified department qualifications.' || { echo 'Homepage missing qualification tracking headline'; exit 1; }
 echo "$HOMEPAGE_HTML" | grep -q 'The dashboard and member app share one department training record.' || { echo 'Homepage missing dashboard and app relationship section'; exit 1; }
-echo "$HOMEPAGE_HTML" | grep -q 'See Demo' || { echo 'Homepage missing demo CTA'; exit 1; }
+HOMEPAGE_VISIBLE=$(printf '%s' "$HOMEPAGE_HTML" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')
+grep -Eq '<a[^>]*href="/demo"[^>]*>[^<]*Department Demo' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing demo CTA'; exit 1; }
+grep -Eq '<a[^>]*href="mailto:EMSCodeSim@gmail\.com\?subject=%5BResponder%20Roadmap%5D%20Support"[^>]*>EMSCodeSim@gmail\.com</a>' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing correct support email link'; exit 1; }
+ok 'homepage public support email and subject'
 ok 'homepage Training Officer positioning without embedded pricing'
 for PAGE in "$BASE/" "$BASE/demo" "$BASE/login" "$BASE/register" "$BASE/department-interest" "$BASE/pricing"; do
   HTML=$(curl -fsS "$PAGE")
