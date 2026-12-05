@@ -49,7 +49,7 @@ function RegisterContent() {
     try {
       const result = await api<{ approvalPending?: boolean; departmentName?: string }>("auth/register", {
         method: "POST",
-        body: JSON.stringify({ name, email, password, invitationToken, joinCode, shift: joinCode && !invitationToken ? shift : undefined, organizationName: !invitationToken && !joinCode ? organizationName : undefined, acquisitionSource: !invitationToken && !joinCode && ["starter-kit-2027", "ems-ce-planner-2027"].includes(search.get("source") ?? "") ? search.get("source") : undefined }),
+        body: JSON.stringify({ name, email, password, invitationToken, joinCode, shift: joinCode && !invitationToken ? shift : undefined, organizationName: !invitationToken && !joinCode ? organizationName : undefined, acquisitionSource: !invitationToken && !joinCode ? (search.get('rbc_campaign') || (()=>{try{return sessionStorage.getItem('rbc-campaign-responderroadmap');}catch{return null;}})() || ( ["starter-kit-2027", "ems-ce-planner-2027"].includes(search.get("source") ?? "") ? search.get("source") : undefined)) : undefined }),
       });
       if (result.approvalPending) {
         setPendingDepartment(result.departmentName || "your department");
