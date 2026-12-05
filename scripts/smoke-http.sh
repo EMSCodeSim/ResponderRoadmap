@@ -40,7 +40,7 @@ expect_page "$BASE/department-interest"
 HOMEPAGE_HTML=$(curl -fsS "$BASE/")
 echo "$HOMEPAGE_HTML" | grep -q 'Connect field training to verified department qualifications.' || { echo 'Homepage missing qualification tracking headline'; exit 1; }
 echo "$HOMEPAGE_HTML" | grep -q 'The dashboard and member app share one department training record.' || { echo 'Homepage missing dashboard and app relationship section'; exit 1; }
-echo "$HOMEPAGE_HTML" | grep -q 'See Demo' || { echo 'Homepage missing demo CTA'; exit 1; }
+echo "$HOMEPAGE_HTML" | grep -q 'Department Demo' || { echo 'Homepage missing demo CTA'; exit 1; }
 ok 'homepage Training Officer positioning without embedded pricing'
 for PAGE in "$BASE/" "$BASE/demo" "$BASE/login" "$BASE/register" "$BASE/department-interest" "$BASE/pricing"; do
   HTML=$(curl -fsS "$PAGE")
