@@ -17,6 +17,11 @@ type Answer = {
 type Session = { role: string | null };
 
 const TIPS = [
+  "Review my department setup",
+  "Help me with setup",
+  "Improve my training program",
+  "Draft a training sheet template",
+  "Draft a skill checklist",
   "Who needs my attention?",
   "How do I create a Task Book?",
   "Where are pending evaluations?",
@@ -82,7 +87,7 @@ export function ResponderAiDesk() {
             <div className="flex items-start justify-between gap-3 border-b border-navy-100 px-4 py-3">
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-fire">Responder AI</div>
-                <h2 className="display text-xl font-bold text-navy-900">Ask a Training Officer question</h2>
+                <h2 className="display text-xl font-bold text-navy-900">Training Officer Assistant & Help Desk</h2>
                 <p className="mt-1 text-xs text-navy-500">AI assists. Humans decide. Official approvals never happen here.</p>
               </div>
               <button type="button" className="rounded-md p-2 text-navy-500 hover:bg-navy-50" onClick={() => setOpen(false)} aria-label="Close Responder AI">
@@ -92,7 +97,7 @@ export function ResponderAiDesk() {
             <div className="flex-1 space-y-3 overflow-auto px-4 py-3">
               {messages.length === 0 ? (
                 <div className="space-y-2">
-                  <p className="text-sm text-navy-600">Ask about department progress, evaluations, or how to use Responder Roadmap.</p>
+                  <p className="text-sm text-navy-600">Review your department setup, get improvement suggestions, draft training resources, or ask how to use Responder Roadmap.</p>
                   <div className="flex flex-wrap gap-2">
                     {TIPS.map((tip) => (
                       <button key={tip} type="button" className="rounded-full border border-navy-200 px-3 py-1 text-xs font-semibold text-navy-700 hover:border-fire" onClick={() => void ask(tip)}>
@@ -129,7 +134,7 @@ export function ResponderAiDesk() {
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
                 rows={2}
-                placeholder="Example: Who needs my attention?"
+                placeholder="Example: Review my department setup"
                 aria-label="Question for Responder AI"
               />
               <div className="mt-2 flex items-center justify-between gap-2">
