@@ -163,7 +163,19 @@ async function main() {
   if (process.env.NODE_ENV === "production" && process.env.ALLOW_PRODUCTION_DB_PUSH !== "I_UNDERSTAND_THE_RISK") {
     throw new Error("Production db push is disabled. Use reviewed Prisma migrations, or explicitly approve the emergency override.");
   }
-  if (!(await verifyNoConflictingRows())) return;
+  // Retry transient connectivity failures before any schema mutation.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      if (!(await verifyNoConflictingRows())) return;
+      break;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (attempt >= 4 || !/Can't reach database server|P1001|P1002|connection timed out/i.test(message)) throw error;
+      console.warn(`Database connectivity check failed (attempt ${attempt}/4); retrying.`);
+      await prisma.$disconnect();
+      await new Promise((resolve) => setTimeout(resolve, attempt * 5000));
+    }
+  }
   await prisma.$disconnect();
   const executable = path.join(process.cwd(), "node_modules", ".bin", process.platform === "win32" ? "prisma.cmd" : "prisma");
   const result = spawnSync(executable, ["db", "push"], {
