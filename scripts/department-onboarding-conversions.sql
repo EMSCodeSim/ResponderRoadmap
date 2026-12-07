@@ -1,7 +1,8 @@
 -- Current-state funnel, grouped by registration month. No member PII.
 WITH progress AS (
  SELECT d.id, date_trunc('month', d."createdAt") AS cohort,
-  (coalesce(d."agencyType",'') <> '' AND CASE WHEN jsonb_typeof(d."operationalCapabilitiesJson"::jsonb) = 'array' THEN jsonb_array_length(d."operationalCapabilitiesJson"::jsonb)>0 ELSE false END) AS configured,
+  (coalesce(d."agencyType",'') <> '' AND CASE WHEN jsonb_typeof(d."operationalCapabilitiesJson"::jsonb) = 'array' THEN jsonb_array_length(d."operationalCapabilitiesJson"::jsonb)>0 ELSE false END
+    AND EXISTS (SELECT 1 FROM "ActivityEvent" e WHERE e."departmentId"=d.id AND e.type='ONBOARDING_DEPARTMENT_PROFILE_CONFIRMED')) AS configured,
   (SELECT count(*) FROM "DepartmentMembership" m WHERE m."departmentId"=d.id AND m.status='ACTIVE') > 1 AS members,
   EXISTS (SELECT 1 FROM "TrainingSheetTemplate" t WHERE t."departmentId"=d.id AND NOT t.archived) AS categories,
   EXISTS (SELECT 1 FROM "TrainingClass" c WHERE c."departmentId"=d.id) AS sheet,

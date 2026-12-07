@@ -55,8 +55,10 @@ function RegisterContent() {
         setPendingDepartment(result.departmentName || "your department");
         return;
       }
-      // A one-time, tab-local welcome signal; the desk still checks the authenticated role.
-      try { sessionStorage.setItem("responder-ai-registration-welcome", "1"); } catch { /* Storage may be unavailable. */ }
+      // Only a new department setup gets the one-time welcome. The desk checks the authenticated role.
+      if (!invitationToken && !joinCode) {
+        try { sessionStorage.setItem("responder-ai-registration-welcome", "1"); } catch { /* Storage may be unavailable. */ }
+      }
       // Invited members go straight to their workspace. New department owners get a guided first-run checklist.
       router.push(!invitationToken && !joinCode ? "/getting-started" : "/dashboard");
       router.refresh();

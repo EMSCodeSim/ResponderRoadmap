@@ -2,6 +2,7 @@ import { z } from "zod";
 import { resolveTranscriptScope, matchingTranscriptMembers, transcriptYearBounds } from "@/lib/responder-transcript-scope";
 import { validateComponentDraft } from "@/server/services/training-sheet-components";
 import { credentialStatus } from "@/lib/dates";
+import { DEPARTMENT_PROFILE_CONFIRMED } from "@/lib/constants";
 import { getMemberTrainingHistory } from "@/server/services/members";
 import { HttpError } from "@/server/http";
 import { assertPermission, hasPermission, type AuthContext } from "@/server/permissions";
@@ -229,6 +230,7 @@ export async function answerResponderQuestion(
       where: { id: ctx.departmentId },
       select: {
         agencyType: true, operationalCapabilitiesJson: true,
+        activityEvents: { where: { type: DEPARTMENT_PROFILE_CONFIRMED }, select: { id: true }, take: 1 },
         memberships: { where: { status: "ACTIVE" }, select: { id: true } },
         trainingSheetTemplates: { where: { archived: false }, select: { id: true } },
         trainingClasses: { select: { id: true, instructorApprovedAt: true, status: true, roster: { where: { attendance: "PRESENT", membership: { departmentId: ctx.departmentId } }, select: { id: true }, take: 1 } } },
@@ -240,7 +242,7 @@ export async function answerResponderQuestion(
     const reviews = await prisma.activityEvent.findMany({ where: { departmentId: ctx.departmentId, type: "ONBOARDING_TRANSCRIPT_REVIEW", referenceId: { in: approvedClasses.map(c => c.id) } }, select: { referenceId: true, timestamp: true } });
     const reviewed = approvedClasses.some(c => reviews.some(r => r.referenceId === c.id && c.instructorApprovedAt && r.timestamp >= c.instructorApprovedAt));
     const steps = [
-      { done: Boolean(department.agencyType) && capabilities, label: "Configure department", href: "/department" },
+      { done: Boolean(department.agencyType) && capabilities && department.activityEvents.length > 0, label: "Configure department", href: "/department#agency-profile" },
       { done: department.memberships.length > 1, label: "Add first members", href: "/members" },
       { done: department.trainingSheetTemplates.length > 0, label: "Configure training categories", href: "/training-sheet-templates" },
       { done: department.trainingClasses.length > 0, label: "Create first Training Sheet", href: "/classes" },
