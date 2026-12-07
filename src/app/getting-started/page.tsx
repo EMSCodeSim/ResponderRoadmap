@@ -98,13 +98,14 @@ export default function GettingStartedPage() {
         <summary className="min-h-11 cursor-pointer content-center font-semibold text-navy-800">More setup options and other ways to start</summary>
         <div className="mt-5 space-y-6">
           <div id="first-action" className="flex flex-wrap gap-3 border-t border-navy-200 pt-5">
+            <Link href="/task-books/fast-start" className="inline-flex min-h-11 items-center rounded-lg border border-navy-200 px-4 py-2 text-sm font-semibold text-navy-800">Create a Task Book</Link>
             <Link href="/assignments?assign=1" className="inline-flex min-h-11 items-center rounded-lg border border-navy-200 px-4 py-2 text-sm font-semibold text-navy-800">Create an Assignment</Link>
             <Link href="/classes" className="inline-flex min-h-11 items-center rounded-lg border border-navy-200 px-4 py-2 text-sm font-semibold text-navy-800">Create a Class / QR roster</Link>
           </div>
         </div>
       </details>}
 
-      {!assigned ? <details className="rounded-xl border border-navy-200 bg-white p-5">
+      {<details className="rounded-xl border border-navy-200 bg-white p-5">
         <summary className="min-h-11 cursor-pointer content-center font-semibold text-navy-800">Invite members and manage enrollment</summary>
         <Card className="mt-5 p-6" >
         <div id="invite-member"><h2 className="text-2xl font-bold text-navy-900">Invite your first team member</h2><p className="mt-2 text-sm text-navy-600">Invite a firefighter, evaluator, or officer. Existing department join requests still require approval.</p></div>
@@ -118,7 +119,7 @@ export default function GettingStartedPage() {
         {enrollment ? <div className="mt-6 rounded-lg border border-navy-200 bg-navy-50 p-4"><div className="flex flex-wrap justify-between gap-2"><h3 className="font-bold text-navy-900">Enrollment status</h3><Link href="/enrollment" className="text-sm font-semibold text-fire underline">Manage invitations and approvals</Link></div><p className="mt-2 text-sm text-navy-600">{pendingInvitations.length} pending invitation{pendingInvitations.length === 1 ? "" : "s"} · {pendingApprovals} join request{pendingApprovals === 1 ? "" : "s"} awaiting approval</p>{pendingInvitations.length ? <ul className="mt-3 space-y-2">{pendingInvitations.slice(0, 5).map(item => <li key={item.id} className="flex flex-wrap justify-between gap-2 text-sm text-navy-700"><span className="break-all">{item.email || "Invitation link"}</span><span className="text-amber-800">Awaiting acceptance</span></li>)}</ul> : null}</div> : null}
         <div className="mt-5 flex flex-wrap gap-4 text-sm"><Link href="/members" className="font-semibold text-fire underline">People and evaluator management</Link><Link href="/enrollment" className="font-semibold text-fire underline">Join codes and CSV import</Link></div>
         </Card>
-      </details> : null}
+      </details>}
       <div className="flex flex-wrap justify-between gap-4 border-t border-navy-200 pt-5 text-sm"><Link href="/dashboard" className="font-semibold text-navy-700 underline">Skip setup and open dashboard</Link><Link href="/getting-started" className="font-semibold text-fire underline" onClick={() => void refresh()}>Refresh checklist</Link></div>
     </main>
   );
