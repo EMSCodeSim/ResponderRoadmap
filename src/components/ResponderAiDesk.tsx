@@ -17,6 +17,7 @@ type Answer = {
 type Session = { role: string | null };
 
 const TIPS = [
+  "Show my onboarding progress",
   "Review my department setup",
   "Help me with setup",
   "Improve my training program",
@@ -108,7 +109,7 @@ export function ResponderAiDesk() {
             <div className="flex-1 space-y-3 overflow-auto px-4 py-3">
               {messages.length === 0 ? (
                 <div className="space-y-2">
-                  {welcome ? <div className="rounded-md border border-navy-200 bg-navy-50 p-3 text-sm text-navy-800"><p className="font-bold">Welcome to Responder Roadmap!</p><p className="mt-1">I’m Responder AI, your Training Officer assistant. I’m here to help with any questions about using Responder Roadmap, setting up your department, building training resources, or troubleshooting. Ask a question below or choose a suggested topic. You can close this window and reopen Ask Responder AI anytime.</p></div> : null}
+                  {welcome ? <div className="rounded-md border border-navy-200 bg-navy-50 p-3 text-sm text-navy-800"><p className="font-bold">Welcome to Responder Roadmap!</p><p className="mt-1">I’m Responder AI, your Training Officer assistant. I’ll guide you through five milestones: configure your department, add members, configure training categories, create a Training Sheet, then approve it and review member records. Choose the progress button to see your next step.</p><button type="button" disabled={busy} onClick={() => void ask("Show my onboarding progress")} className="mt-3 rounded-md bg-navy-900 px-3 py-2 font-semibold text-white">Show my next step</button></div> : null}
                   <p className="text-sm text-navy-600">Review your department setup, get improvement suggestions, draft training resources, or ask how to use Responder Roadmap.</p>
                   <div className="flex flex-wrap gap-2">
                     {TIPS.map((tip) => (
