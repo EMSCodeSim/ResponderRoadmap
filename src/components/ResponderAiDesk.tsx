@@ -102,14 +102,32 @@ export function ResponderAiDesk() {
                 <h2 className="display text-xl font-bold text-navy-900">Training Officer Assistant & Help Desk</h2>
                 <p className="mt-1 text-xs text-navy-500">AI assists. Humans decide. Official approvals never happen here.</p>
               </div>
-              <button type="button" className="rounded-md p-2 text-navy-500 hover:bg-navy-50" onClick={() => setOpen(false)} aria-label="Close Responder AI">
+              <button type="button" className="rounded-md p-2 text-navy-500 hover:bg-navy-50" onClick={() => { setWelcome(false); setOpen(false); }} aria-label="Close Responder AI">
                 <X size={18} />
               </button>
             </div>
             <div className="flex-1 space-y-3 overflow-auto px-4 py-3">
               {messages.length === 0 ? (
                 <div className="space-y-2">
-                  {welcome ? <div className="rounded-md border border-navy-200 bg-navy-50 p-3 text-sm text-navy-800"><p className="font-bold">Welcome to Responder Roadmap!</p><p className="mt-1">I’m Responder AI, your Training Officer assistant. I’ll guide you through five milestones: configure your department, add members, configure training categories, create a Training Sheet, then approve it and review member records. Choose the progress button to see your next step.</p><button type="button" disabled={busy} onClick={() => void ask("Show my onboarding progress")} className="mt-3 rounded-md bg-navy-900 px-3 py-2 font-semibold text-white">Show my next step</button></div> : null}
+                  {welcome ? (
+                    <section aria-labelledby="responder-ai-welcome" className="space-y-3 rounded-lg border border-navy-200 bg-navy-50 p-4 text-sm text-navy-800">
+                      <div className="flex items-center gap-2 text-fire"><MessageCircle size={22} /><span className="text-xs font-bold uppercase tracking-wide">Your department setup assistant</span></div>
+                      <h3 id="responder-ai-welcome" className="text-xl font-bold text-navy-900">Meet Responder AI</h3>
+                      <p>Welcome to Responder Roadmap! I’m your built-in Training Officer assistant and help desk. You can ask me questions in plain language at any time.</p>
+                      <ul className="list-disc space-y-1 pl-5">
+                        <li>Guide you through department setup and adding members.</li>
+                        <li>Review your existing setup and recommend improvements.</li>
+                        <li>Help organize training categories, CE and grading systems.</li>
+                        <li>Draft Training Sheet templates and skill checklists.</li>
+                        <li>Explain workflows and help identify items needing attention.</li>
+                      </ul>
+                      <p className="font-semibold">Start with your five setup milestones, from department configuration to your first approved Training Sheet and member record review.</p>
+                      <p className="text-xs">You remain in control. I cannot approve training, award credit or sign evaluations for you.</p>
+                      <button type="button" disabled={busy} onClick={() => { setWelcome(false); void ask("Show my onboarding progress"); }} className="min-h-11 w-full rounded-md bg-navy-900 px-3 py-2 font-semibold text-white">Guide me through setup</button>
+                      <button type="button" onClick={() => { setWelcome(false); setOpen(false); }} className="min-h-11 w-full rounded-md border border-navy-200 bg-white px-3 py-2 font-semibold text-navy-800">Explore on my own</button>
+                      <p className="text-xs">Find me again using Ask Responder AI in the bottom-right corner.</p>
+                    </section>
+                  ) : null}
                   <p className="text-sm text-navy-600">Review your department setup, get improvement suggestions, draft training resources, or ask how to use Responder Roadmap.</p>
                   <div className="flex flex-wrap gap-2">
                     {TIPS.map((tip) => (
