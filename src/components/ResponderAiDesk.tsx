@@ -133,12 +133,12 @@ export function ResponderAiDesk() {
                 (event.shiftKey ? last : first).focus();
               }
             }
-          }} className="flex h-[min(46rem,94dvh)] w-full max-w-2xl min-w-0 flex-col overflow-hidden rounded-xl border border-navy-200 bg-white shadow-2xl">
+          }} className="flex h-[calc(100dvh-1rem)] sm:h-[min(46rem,94dvh)] w-full max-w-2xl min-w-0 flex-col overflow-hidden rounded-xl border border-navy-200 bg-white shadow-2xl">
             <header className="flex shrink-0 items-start justify-between gap-2 border-b border-navy-100 px-3 py-2 sm:px-4 sm:py-3">
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-fire">Responder AI</div>
                 <h2 className="display text-base font-bold text-navy-900 sm:text-xl">Training Officer Assistant & Help Desk</h2>
-                <p className="text-xs text-navy-600">AI assists. Humans approve.</p>
+                <p className="text-xs text-navy-600 max-[360px]:hidden">AI assists. Humans approve.</p>
               </div>
               <button ref={closer} type="button" className="inline-grid min-h-11 min-w-11 place-items-center rounded-md text-navy-700 hover:bg-navy-50" onClick={() => close()} aria-label="Close Responder AI"><X size={18} /></button>
             </header>
@@ -175,8 +175,8 @@ export function ResponderAiDesk() {
                 <section aria-label={section.label} className="flex min-h-0 flex-1 flex-col">
                   <div className="shrink-0 border-b border-navy-100 px-3 py-2 sm:px-4">
                     <h3 className="text-sm font-bold text-navy-900">{section.label}</h3>
-                    <p className="mb-2 text-xs text-navy-600">{section.description}</p>
-                    <div role="group" aria-label={section.label + " quick picks"} className="flex flex-wrap gap-1.5">
+                    <p className="mb-2 text-xs text-navy-600 max-[360px]:hidden">{section.description}</p>
+                    <div role="group" aria-label={section.label + " quick picks"} className="mt-1 grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
                       {section.picks.map(([label, prompt]) => (
                         <button key={label} type="button" disabled={busy} onClick={() => void ask(category, prompt)}
                           className="min-h-10 rounded-lg border border-navy-200 bg-white px-2.5 text-left text-xs font-semibold text-navy-800 hover:border-fire hover:bg-navy-50 disabled:opacity-50">{label}</button>
@@ -205,7 +205,7 @@ export function ResponderAiDesk() {
                   void ask(category, question, true);
                 }}>
                   <TextArea value={question} onChange={event => { const value = event.target.value; setDrafts(current => ({ ...current, [category]: value })); }}
-                    rows={1} maxLength={2000} className="max-h-24 min-h-11 text-base sm:text-sm" placeholder={section.placeholder} aria-label="Question for Responder AI" />
+                    rows={1} maxLength={2000} className="min-h-11 min-w-0 flex-1 resize-none rounded-md border border-navy-200 px-2 py-2 text-base text-navy-900 sm:text-sm" placeholder={section.placeholder} aria-label="Question for Responder AI" />
                   <Button type="submit" disabled={busy || !question.trim()}>Ask</Button>
                 </form>
               </>
