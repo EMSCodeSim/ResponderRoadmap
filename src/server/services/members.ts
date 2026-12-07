@@ -570,6 +570,20 @@ export async function getMemberTrainingHistory(
   const requiredHours = requirementHours ? Object.values(requirementHours).reduce((sum, hours) => sum + hours, 0) : null;
   const earnedRequiredHours = requirementHours ? Object.keys(requirementHours).reduce((sum, category) => sum + (hoursByTrainingCategory.get(category) || 0), 0) : 0;
 
+  // Record a successful authorized transcript retrieval for onboarding evidence.
+  if ((ctx.role === "TRAINING_OFFICER" || ctx.role === "DEPARTMENT_ADMINISTRATOR") && page.length > 0) {
+    try {
+      const approved = await prisma.trainingClass.findFirst({
+        where: { departmentId: ctx.departmentId, id: { in: page.map(row => row.id) }, status: "COMPLETE", instructorApprovedAt: { not: null }, roster: { some: { membershipId, attendance: "PRESENT" } } },
+        select: { id: true, instructorApprovedAt: true },
+      });
+      if (approved?.instructorApprovedAt) {
+        const existing = await prisma.activityEvent.findFirst({ where: { departmentId: ctx.departmentId, type: "ONBOARDING_TRANSCRIPT_REVIEW", referenceId: approved.id, timestamp: { gte: approved.instructorApprovedAt } }, select: { id: true } });
+        if (!existing) await prisma.activityEvent.create({ data: { departmentId: ctx.departmentId, type: "ONBOARDING_TRANSCRIPT_REVIEW", referenceId: approved.id } });
+      }
+    } catch { /* Analytics must not prevent access to training records. */ }
+  }
+
   return {
     departmentName: member.department.name, memberName: member.user.name,
     records: page, nextCursor: hasMore ? page.at(-1)?.id ?? null : null,
