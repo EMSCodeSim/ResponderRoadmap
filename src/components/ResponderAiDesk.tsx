@@ -31,6 +31,7 @@ const TIPS = [
 export function ResponderAiDesk() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [welcome, setWelcome] = useState(false);
   const [role, setRole] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,7 +40,17 @@ export function ResponderAiDesk() {
 
   useEffect(() => {
     api<Session>("auth/me")
-      .then((session) => setRole(session.role))
+      .then((session) => {
+        setRole(session.role);
+        try {
+          const pending = sessionStorage.getItem("responder-ai-registration-welcome") === "1";
+          sessionStorage.removeItem("responder-ai-registration-welcome");
+          if (pending && (session.role === "TRAINING_OFFICER" || session.role === "DEPARTMENT_ADMINISTRATOR")) {
+            setWelcome(true);
+            setOpen(true);
+          }
+        } catch { /* Manual help remains available. */ }
+      })
       .catch(() => setRole(null));
   }, []);
 
@@ -97,6 +108,7 @@ export function ResponderAiDesk() {
             <div className="flex-1 space-y-3 overflow-auto px-4 py-3">
               {messages.length === 0 ? (
                 <div className="space-y-2">
+                  {welcome ? <div className="rounded-md border border-navy-200 bg-navy-50 p-3 text-sm text-navy-800"><p className="font-bold">Welcome to Responder Roadmap!</p><p className="mt-1">I’m Responder AI, your Training Officer assistant. I’m here to help with any questions about using Responder Roadmap, setting up your department, building training resources, or troubleshooting. Ask a question below or choose a suggested topic. You can close this window and reopen Ask Responder AI anytime.</p></div> : null}
                   <p className="text-sm text-navy-600">Review your department setup, get improvement suggestions, draft training resources, or ask how to use Responder Roadmap.</p>
                   <div className="flex flex-wrap gap-2">
                     {TIPS.map((tip) => (
