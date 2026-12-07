@@ -16,6 +16,7 @@ type Enrollment = { invitations: Invitation[]; pendingMembers: Array<{ id: strin
 type InviteResult = { token: string; delivery?: { status: string; message: string } };
 
 export default function GettingStartedPage() {
+  const [onboarding, setOnboarding] = useState<{ answer: string; links: Array<{label: string; href: string}> } | null>(null);
   const [dashboard, setDashboard] = useState<SetupDashboard | null>(null);
   const [department, setDepartment] = useState<Department | null>(null);
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
@@ -36,6 +37,7 @@ export default function GettingStartedPage() {
       setDepartment(nextDepartment);
       // Enrollment details are supplementary: users without enrollment access can still set up their department.
       try { setEnrollment(await api<Enrollment>("enrollment")); } catch { setEnrollment(null); }
+      try { setOnboarding(await api<{ answer: string; links: Array<{label: string; href: string}> }>("ai/ask", { method: "POST", body: JSON.stringify({ question: "Show my onboarding progress", page: "/getting-started" }) })); } catch { setOnboarding(null); }
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load department setup.");
@@ -75,66 +77,35 @@ export default function GettingStartedPage() {
     return <main className="mx-auto max-w-4xl p-6"><p>This setup is for department administrators.</p><Link className="text-fire underline" href="/dashboard">Go to your dashboard</Link></main>;
   }
 
-  const { activeMembers, activeTaskBooks, membersAssigned = 0 } = dashboard.summary;
-  const capabilities: string[] = (() => { try { const value = JSON.parse(department.operationalCapabilitiesJson || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } })();
-  const profileConfigured = Boolean(department.agencyType) && capabilities.length > 0;
-  const assigned = membersAssigned > 0;
   const pendingInvitations = enrollment?.invitations.filter(item => item.status === "PENDING" && new Date(item.expiresAt).getTime() > Date.now()) ?? [];
   const pendingApprovals = enrollment?.pendingMembers.length ?? 0;
-  const steps = [
-    { title: "Department basics", description: "Tell Roadmap what kind of agency you run and the services you actually provide.", complete: profileConfigured, href: "/department#agency-profile", action: "Choose agency and services" },
-    { title: "Add your first person", description: "Invite one member, evaluator, instructor, or officer. You can build the rest of the roster later.", complete: activeMembers > 1, href: "#invite-member", action: "Add a person" },
-    { title: "Start real training", description: "Choose the workflow that matches what you need today: Task Book, Assignment, or Class / QR roster.", complete: activeTaskBooks > 0 || assigned, href: "#first-action", action: "Choose first action" },
-    { title: "Complete the training loop", description: "Have a member complete or submit real work, then review or evaluate it. Home will guide the next action.", complete: assigned && (dashboard.summary.membersAssigned ?? 0) > 0, href: "/dashboard", action: "Continue on Home" },
-  ];
-  const nextStep = steps.find(step => !step.complete);
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 md:px-8">
       <header className="rounded-2xl bg-navy-950 p-6 text-white shadow-lg md:p-8">
         <p className="text-xs font-bold uppercase tracking-[.16em] text-white/60">Department setup</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">Let’s get {department.name} started</h1>
-        <p className="mt-3 max-w-2xl text-white/75">Start with one Task Book. You can add people, classes, and department details when you need them.</p>
+        <p className="mt-3 max-w-2xl text-white/75">Follow five practical milestones to complete your first department training session.</p>
       </header>
 
       {error ? <p role="alert" className="rounded-lg bg-danger-soft p-4 text-danger">{error}</p> : null}
-      {assigned ? (
-        <Card className="border border-green-300 bg-green-50 p-6 md:p-8">
-          <p className="text-xs font-bold uppercase tracking-widest text-green-800">Setup complete</p>
-          <h2 className="mt-2 text-2xl font-bold text-navy-900">Your first training workflow is active.</h2>
-          <p className="mt-2 text-navy-700">{activeMembers} active members · {activeTaskBooks} published Task Book{activeTaskBooks === 1 ? "" : "s"} · {membersAssigned} assignment{membersAssigned === 1 ? "" : "s"}.</p>
-          <p className="mt-2 text-sm text-navy-600">Now complete the loop: have a member submit or complete work, then review it. Home will surface the next useful action.</p>
-          <div className="mt-5 flex flex-wrap gap-3"><Link href="/assignments" className="inline-flex min-h-11 items-center rounded-lg bg-fire px-5 py-2 font-semibold text-white">View assignments</Link><Link href="/dashboard" className="inline-flex min-h-11 items-center rounded-lg border border-green-300 px-5 py-2 font-semibold text-navy-800">Open dashboard</Link></div>
-        </Card>
-      ) : (
-        <Card className="border-2 border-fire p-6 md:p-8">
-          <p className="text-xs font-bold uppercase tracking-widest text-fire">Recommended first step</p>
-          <h2 className="mt-2 text-2xl font-bold text-navy-900">Create your first Task Book</h2>
-          <p className="mt-2 max-w-2xl text-navy-600">Build a focused book for one role. You can invite members and assign it when you’re ready.</p>
-          <Link href="/task-books/fast-start" className="mt-5 inline-flex min-h-12 items-center rounded-lg bg-fire px-6 py-3 font-semibold text-white">Start a Task Book →</Link>
-        </Card>
-      )}
-
-      {!assigned ? <details className="rounded-xl border border-navy-200 bg-white p-5">
+      <Card className="border-2 border-fire p-6 md:p-8">
+        <h2 className="text-2xl font-bold text-navy-900">Your five onboarding milestones</h2>
+        {onboarding ? <><p className="mt-3 whitespace-pre-line text-sm leading-7 text-navy-700">{onboarding.answer}</p><div className="mt-4 flex flex-wrap gap-3">{onboarding.links.filter(link => link.href !== "/getting-started").map(link => <Link key={link.href} href={link.href} className="font-semibold text-fire underline">{link.label}</Link>)}</div></> : <p className="mt-3 text-sm text-navy-600">Live onboarding progress is unavailable. Use the existing department workflows below.</p>}
+        <Button type="button" onClick={() => void refresh()}>Refresh progress</Button>
+      </Card>
+      {<details className="rounded-xl border border-navy-200 bg-white p-5">
         <summary className="min-h-11 cursor-pointer content-center font-semibold text-navy-800">More setup options and other ways to start</summary>
         <div className="mt-5 space-y-6">
-          <section aria-label="Setup checklist" className="grid gap-4 md:grid-cols-2">
-            {steps.map((step, index) => (
-              <Card key={step.title} className={`p-5 ${!step.complete && nextStep?.title === step.title ? "border-fire" : ""}`}>
-                <div className="flex items-center justify-between gap-3"><span className="text-xs font-bold uppercase tracking-widest text-fire">Step {index + 1}</span><span className={`rounded-full px-3 py-1 text-xs font-semibold ${step.complete ? "bg-green-100 text-green-800" : "bg-navy-100 text-navy-700"}`}>{step.complete ? "Complete" : "To do"}</span></div>
-                <h3 className="mt-3 text-xl font-bold text-navy-900">{step.title}</h3><p className="mt-2 text-sm leading-6 text-navy-600">{step.description}</p>
-                <Link className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-fire underline" href={step.href}>{step.action}</Link>
-              </Card>
-            ))}
-          </section>
           <div id="first-action" className="flex flex-wrap gap-3 border-t border-navy-200 pt-5">
+            <Link href="/task-books/fast-start" className="inline-flex min-h-11 items-center rounded-lg border border-navy-200 px-4 py-2 text-sm font-semibold text-navy-800">Create a Task Book</Link>
             <Link href="/assignments?assign=1" className="inline-flex min-h-11 items-center rounded-lg border border-navy-200 px-4 py-2 text-sm font-semibold text-navy-800">Create an Assignment</Link>
             <Link href="/classes" className="inline-flex min-h-11 items-center rounded-lg border border-navy-200 px-4 py-2 text-sm font-semibold text-navy-800">Create a Class / QR roster</Link>
           </div>
         </div>
-      </details> : null}
+      </details>}
 
-      {!assigned ? <details className="rounded-xl border border-navy-200 bg-white p-5">
+      {<details className="rounded-xl border border-navy-200 bg-white p-5">
         <summary className="min-h-11 cursor-pointer content-center font-semibold text-navy-800">Invite members and manage enrollment</summary>
         <Card className="mt-5 p-6" >
         <div id="invite-member"><h2 className="text-2xl font-bold text-navy-900">Invite your first team member</h2><p className="mt-2 text-sm text-navy-600">Invite a firefighter, evaluator, or officer. Existing department join requests still require approval.</p></div>
@@ -148,7 +119,7 @@ export default function GettingStartedPage() {
         {enrollment ? <div className="mt-6 rounded-lg border border-navy-200 bg-navy-50 p-4"><div className="flex flex-wrap justify-between gap-2"><h3 className="font-bold text-navy-900">Enrollment status</h3><Link href="/enrollment" className="text-sm font-semibold text-fire underline">Manage invitations and approvals</Link></div><p className="mt-2 text-sm text-navy-600">{pendingInvitations.length} pending invitation{pendingInvitations.length === 1 ? "" : "s"} · {pendingApprovals} join request{pendingApprovals === 1 ? "" : "s"} awaiting approval</p>{pendingInvitations.length ? <ul className="mt-3 space-y-2">{pendingInvitations.slice(0, 5).map(item => <li key={item.id} className="flex flex-wrap justify-between gap-2 text-sm text-navy-700"><span className="break-all">{item.email || "Invitation link"}</span><span className="text-amber-800">Awaiting acceptance</span></li>)}</ul> : null}</div> : null}
         <div className="mt-5 flex flex-wrap gap-4 text-sm"><Link href="/members" className="font-semibold text-fire underline">People and evaluator management</Link><Link href="/enrollment" className="font-semibold text-fire underline">Join codes and CSV import</Link></div>
         </Card>
-      </details> : null}
+      </details>}
       <div className="flex flex-wrap justify-between gap-4 border-t border-navy-200 pt-5 text-sm"><Link href="/dashboard" className="font-semibold text-navy-700 underline">Skip setup and open dashboard</Link><Link href="/getting-started" className="font-semibold text-fire underline" onClick={() => void refresh()}>Refresh checklist</Link></div>
     </main>
   );

@@ -223,6 +223,40 @@ export async function answerResponderQuestion(
   if (question.length < 3) throw new HttpError(400, "Ask a question about Task Books, Assignments, Evaluations, or Member Progress.");
   if (question.length > 2000) throw new HttpError(400, "Keep the question under 2,000 characters.");
 
+  // Guided onboarding uses saved department data, never AI-generated completion claims.
+  if (!isAiMutationRequest(question) && /\b(onboarding|getting started|five milestones|first training sheet|next setup step)\b/i.test(question)) {
+    const department = await prisma.department.findUniqueOrThrow({
+      where: { id: ctx.departmentId },
+      select: {
+        agencyType: true, operationalCapabilitiesJson: true,
+        memberships: { where: { status: "ACTIVE" }, select: { id: true } },
+        trainingSheetTemplates: { where: { archived: false }, select: { id: true } },
+        trainingClasses: { select: { id: true, instructorApprovedAt: true, status: true, roster: { where: { attendance: "PRESENT", membership: { departmentId: ctx.departmentId } }, select: { id: true }, take: 1 } } },
+      },
+    });
+    let capabilities = false;
+    try { const parsed = JSON.parse(department.operationalCapabilitiesJson); capabilities = Array.isArray(parsed) && parsed.length > 0; } catch { /* invalid configuration */ }
+    const approvedClasses = department.trainingClasses.filter(c => c.instructorApprovedAt && c.status === "COMPLETE" && c.roster.length > 0);
+    const reviews = await prisma.activityEvent.findMany({ where: { departmentId: ctx.departmentId, type: "ONBOARDING_TRANSCRIPT_REVIEW", referenceId: { in: approvedClasses.map(c => c.id) } }, select: { referenceId: true, timestamp: true } });
+    const reviewed = approvedClasses.some(c => reviews.some(r => r.referenceId === c.id && c.instructorApprovedAt && r.timestamp >= c.instructorApprovedAt));
+    const steps = [
+      { done: Boolean(department.agencyType) && capabilities, label: "Configure department", href: "/department" },
+      { done: department.memberships.length > 1, label: "Add first members", href: "/members" },
+      { done: department.trainingSheetTemplates.length > 0, label: "Configure training categories", href: "/training-sheet-templates" },
+      { done: department.trainingClasses.length > 0, label: "Create first Training Sheet", href: "/classes" },
+      { done: reviewed, label: "Approve sheet and review member records", href: approvedClasses.length ? "/members" : "/classes" },
+    ];
+    const approved = approvedClasses.length > 0;
+    const next = steps.find(s => !s.done);
+    return { source: "facts", answer: [
+      "Department onboarding — saved configuration",
+      ...steps.map((s, i) => (i + 1) + ". " + s.label + ": " + (s.done ? "Complete" : "To do")),
+      reviewed ? "An approved training record has been retrieved by an authorized officer." : approved ? "An approved completed sheet exists. Open a participating member’s training history to finish onboarding." : "Complete and approve a Training Sheet through the existing workflow, then review member records.",
+      next ? "Next step: " + next.label : "All five milestones complete.",
+      "No records have been changed.",
+    ].join("\n"), links: [...(next ? [{ label: next.label, href: next.href }] : []), { label: "Getting started", href: "/getting-started" }] };
+  }
+
   // Configuration review is deterministic, department-scoped and read-only.
   if (!isAiMutationRequest(question) && /\b(review my department|department (?:setup|configuration|audit)|help me with setup|improve my training program|setup checklist)\b/i.test(question)) {
     const department = await prisma.department.findUniqueOrThrow({
