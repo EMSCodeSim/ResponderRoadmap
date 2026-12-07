@@ -3,7 +3,7 @@ import { assertFreeCapacity } from "@/server/services/free-plan";
 import { prisma } from "@/server/db";
 import { writeActivity, writeAudit, HttpError } from "@/server/http";
 import { assertPermission, type AuthContext } from "@/server/permissions";
-import { ROLE_LABELS, ROLES, type Role } from "@/lib/constants";
+import { DEPARTMENT_PROFILE_CONFIRMED, ROLE_LABELS, ROLES, type Role } from "@/lib/constants";
 import {
   invitationEmailConfigured,
   sendInvitationEmail,
@@ -37,6 +37,7 @@ export async function updateDepartment(
     evaluationEscalationHours?: number;
     trainingSheetRequiredFields?: string[];
     agencyType?: string;
+    confirmAgencyProfile?: boolean;
     operationalCapabilities?: string[];
     customCapabilities?: string[];
     enabledFeatures?: string[];
@@ -46,7 +47,16 @@ export async function updateDepartment(
   if (ctx.role !== "TRAINING_OFFICER" && ctx.role !== "DEPARTMENT_ADMINISTRATOR") throw new HttpError(403, "Training leadership access required.");
   const allowedFeatures = ["CLASSES", "TRAINING_GAPS", "QUALIFICATIONS", "CREDENTIALS", "REPORTS"];
   if (input.enabledFeatures !== undefined && (!Array.isArray(input.enabledFeatures) || input.enabledFeatures.some((feature) => !allowedFeatures.includes(feature)))) throw new HttpError(400, "Invalid department feature selection.");
-  const department = await prisma.department.update({
+  const agencyType = typeof input.agencyType === "string" ? input.agencyType.trim().toUpperCase() : undefined;
+  if (input.operationalCapabilities !== undefined && !Array.isArray(input.operationalCapabilities)) {
+    throw new HttpError(400, "Choose department services from the profile.");
+  }
+  const capabilities = input.operationalCapabilities?.map((item) => String(item).trim().toUpperCase()).filter(Boolean);
+  if (input.confirmAgencyProfile === true &&
+    (!agencyType || !["FIRE", "EMS", "FIRE_EMS", "RESCUE", "TRAINING"].includes(agencyType) || !capabilities?.length)) {
+    throw new HttpError(400, "Choose an agency type and at least one service before confirming the profile.");
+  }
+  const update = prisma.department.update({
     where: { id: ctx.departmentId },
     data: {
       name: input.name?.trim() || undefined,
@@ -64,13 +74,23 @@ export async function updateDepartment(
         ? undefined
         : Math.max(1, Math.min(720, Math.round(input.evaluationEscalationHours))),
       trainingSheetRequiredFieldsJson: input.trainingSheetRequiredFields === undefined ? undefined : JSON.stringify([...new Set(input.trainingSheetRequiredFields.map((item) => String(item).trim().toUpperCase()).filter(Boolean))]),
-      agencyType: input.agencyType?.trim().toUpperCase() || undefined,
-      operationalCapabilitiesJson: input.operationalCapabilities === undefined ? undefined : JSON.stringify([...new Set(input.operationalCapabilities.map((item) => String(item).trim().toUpperCase()).filter(Boolean))]),
+      agencyType: agencyType || undefined,
+      operationalCapabilitiesJson: capabilities === undefined ? undefined : JSON.stringify([...new Set(capabilities)]),
       customCapabilitiesJson: input.customCapabilities === undefined ? undefined : JSON.stringify([...new Set(input.customCapabilities.map((item) => String(item).trim().slice(0, 80)).filter(Boolean))]),
       enabledFeaturesJson: input.enabledFeatures === undefined ? undefined : JSON.stringify([...new Set(input.enabledFeatures)]),
     },
   });
-  await writeAudit(ctx, "department.updated", "Department", department.id, {});
+  const confirmationId = `onboarding-profile-${ctx.departmentId}`;
+  const department = input.confirmAgencyProfile === true
+    ? (await prisma.$transaction([
+      update,
+      prisma.activityEvent.createMany({
+        skipDuplicates: true,
+        data: { id: confirmationId, departmentId: ctx.departmentId, userId: ctx.userId, type: DEPARTMENT_PROFILE_CONFIRMED },
+      }),
+    ]))[0]
+    : await update;
+  await writeAudit(ctx, "department.updated", "Department", department.id, { profileConfirmed: input.confirmAgencyProfile === true });
   return department;
 }
 

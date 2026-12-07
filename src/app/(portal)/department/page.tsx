@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
 import { ROLE_LABELS, type Role } from "@/lib/constants";
 import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select } from "@/components/ui";
@@ -58,6 +59,7 @@ export default function DepartmentPage() {
   const [role, setRole] = useState<Role>("MEMBER");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [profileFeedback, setProfileFeedback] = useState<{ text: string; error?: boolean } | null>(null);
   const origin = typeof window === "undefined" ? "" : window.location.origin;
 
   async function load() {
@@ -71,18 +73,23 @@ export default function DepartmentPage() {
     load().catch((err) => setError(err.message));
   }, []);
 
-  async function save(event: FormEvent) {
-    event.preventDefault();
+  async function save(confirmAgencyProfile = false) {
     if (!dept) return;
+    setProfileFeedback(null);
+    setError("");
+    setMessage("");
     try {
       const trainingSheetRequiredFields = (() => { try { const value = JSON.parse(dept.trainingSheetRequiredFieldsJson || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } })();
       const operationalCapabilities = (() => { try { const value = JSON.parse(dept.operationalCapabilitiesJson || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } })();
       const customCapabilities = (() => { try { const value = JSON.parse(dept.customCapabilitiesJson || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } })();
       const enabledFeatures = JSON.parse(dept.enabledFeaturesJson || "[]");
-      await api("department", { method: "PATCH", body: JSON.stringify({ ...dept, trainingSheetRequiredFields, operationalCapabilities, customCapabilities, enabledFeatures }) });
-      setMessage("Department settings saved.");
+      await api("department", { method: "PATCH", body: JSON.stringify({ ...dept, trainingSheetRequiredFields, operationalCapabilities, customCapabilities, enabledFeatures, confirmAgencyProfile }) });
+      if (confirmAgencyProfile) setProfileFeedback({ text: "Department profile confirmed and saved." });
+      else setMessage("Department settings saved.");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Unable to save.");
+      const text = err instanceof ApiError ? err.message : "Unable to save.";
+      if (confirmAgencyProfile) setProfileFeedback({ text, error: true });
+      else setError(text);
     }
   }
 
@@ -121,7 +128,7 @@ export default function DepartmentPage() {
       </div>
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="p-5 xl:col-span-2">
-          <form onSubmit={save} className="grid gap-4 md:grid-cols-2">
+          <form onSubmit={(event) => { event.preventDefault(); void save(); }} className="grid gap-4 md:grid-cols-2">
             <Field label="Department name">
               <Input value={dept.name} onChange={(e) => setDept({ ...dept, name: e.target.value })} />
             </Field>
@@ -158,11 +165,17 @@ export default function DepartmentPage() {
                 onChange={(e) => setDept({ ...dept, evaluationEscalationHours: Number(e.target.value) || 168 })}
               />
             </Field>
-            <div id="agency-profile" className="md:col-span-2 scroll-mt-4 rounded-lg border border-navy-200 p-4">\n              <div className="font-semibold text-navy-900">What does your department do?</div>
-              <p className="mt-1 text-sm text-navy-500">Configure Roadmap around the services your agency actually provides. These selections organize training options; your department still defines its own requirements and expectations.</p>
+            <div id="agency-profile" className="md:col-span-2 scroll-mt-4 rounded-lg border border-navy-200 p-4">
+              <div className="font-semibold text-navy-900">What does your department do?</div>
+              <p className="mt-1 text-sm text-navy-500">Review the agency type and select at least one service your department provides. Confirm this profile to complete the first onboarding milestone.</p>
               <div className="mt-4 max-w-md"><Field label="Agency type"><Select value={dept.agencyType} onChange={(e) => setDept({...dept, agencyType:e.target.value})}>{AGENCY_TYPES.map(([value,label])=><option key={value} value={value}>{label}</option>)}</Select></Field></div>
               <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{CAPABILITIES.map(([value,label])=><label key={value} className="flex min-h-10 items-center gap-2 rounded-md bg-navy-50 px-3 text-sm"><input type="checkbox" checked={capabilities.includes(value)} onChange={()=>toggleCapability(value)}/>{label}</label>)}</div>
               <div className="mt-4"><Field label="Other specialties" hint="Comma-separated department-specific capabilities."><Input value={customCapabilities.join(", ")} onChange={(e)=>setDept({...dept,customCapabilitiesJson:JSON.stringify(e.target.value.split(",").map(v=>v.trim()).filter(Boolean))})} placeholder="Ice rescue, mountain rescue, bike medic…" /></Field></div>
+              <div className="mt-4 flex flex-wrap items-center gap-4">
+                <Button type="button" onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void save(true); }}>Confirm and save profile</Button>
+                <Link href="/getting-started" className="text-sm font-semibold text-fire underline">Back to Getting Started</Link>
+              </div>
+              {profileFeedback ? <p className="mt-2 text-sm" role={profileFeedback.error ? "alert" : "status"}>{profileFeedback.text}</p> : null}
             </div>
             <div className="md:col-span-2 rounded-lg border border-navy-200 p-4">
               <div className="font-semibold text-navy-900">Optional department features</div>

@@ -308,3 +308,5 @@ export function parseJsonValue<T>(value: string | null | undefined, fallback: T)
     return fallback;
   }
 }
+
+export const DEPARTMENT_PROFILE_CONFIRMED = "ONBOARDING_DEPARTMENT_PROFILE_CONFIRMED";
