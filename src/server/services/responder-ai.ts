@@ -223,6 +223,52 @@ export async function answerResponderQuestion(
   if (question.length < 3) throw new HttpError(400, "Ask a question about Task Books, Assignments, Evaluations, or Member Progress.");
   if (question.length > 2000) throw new HttpError(400, "Keep the question under 2,000 characters.");
 
+  // Configuration review is deterministic, department-scoped and read-only.
+  if (!isAiMutationRequest(question) && /\b(review my department|department (?:setup|configuration|audit)|help me with setup|improve my training program|setup checklist)\b/i.test(question)) {
+    const department = await prisma.department.findUniqueOrThrow({
+      where: { id: ctx.departmentId },
+      select: {
+        agencyType: true, timezone: true,
+        memberships: { where: { status: "ACTIVE" }, select: { station: true, shift: true } },
+        trainingSheetTemplates: { where: { archived: false }, select: { name: true, topic: true } },
+        trainingSheetComponents: { where: { archived: false }, select: { kind: true, name: true } },
+        skillChecklists: { where: { archived: false }, select: { title: true } },
+        trainingExpectations: { where: { active: true }, select: { name: true } },
+        credentialTypes: { select: { name: true } },
+        operationalRoles: { where: { archived: false }, select: { name: true } },
+        taskBooks: { select: { title: true, status: true } },
+      },
+    });
+    const missingStation = department.memberships.filter(m => !m.station?.trim()).length;
+    const missingShift = department.memberships.filter(m => !m.shift?.trim()).length;
+    const ce = department.trainingSheetComponents.filter(c => c.kind === "EMS_CE_LIST");
+    const grading = department.trainingSheetComponents.filter(c => c.kind === "GRADING");
+    const checks = [
+      [department.trainingSheetTemplates.length, "Training sheet templates", "Create reusable templates for recurring classes."],
+      [ce.length, "CE category sets", "If CE tracking applies, configure categories matching your reporting requirements."],
+      [grading.length, "Grading systems", "Consider reusable grading criteria for evaluated training."],
+      [department.skillChecklists.length, "Skill checklists", "Build observable evaluation criteria for recurring skills."],
+      [department.trainingExpectations.length, "Active training expectations", "Consider defining annual requirements by role."],
+      [department.credentialTypes.length, "Credential types", "Configure applicable credentials and review alert settings."],
+      [department.operationalRoles.length, "Operational roles", "Consider documenting qualification evidence requirements."],
+      [department.taskBooks.length, "Task books (all statuses)", "Consider creating recruit or promotional task books."],
+    ] as const;
+    const answer = [
+      "Department setup review — current recorded configuration",
+      "Agency type: " + department.agencyType + "; timezone: " + department.timezone,
+      "Active members: " + department.memberships.length + "; without station: " + missingStation + "; without shift: " + missingShift + ". These fields may be optional.",
+      ...checks.map(([count, label, recommendation]) => label + ": " + count + (count === 0 ? ". Suggested next step: " + recommendation : ".")),
+      "Existing training templates: " + (department.trainingSheetTemplates.slice(0, 20).map(t => t.name).join("; ") || "None") + (department.trainingSheetTemplates.length > 20 ? " (first 20)" : ""),
+      "Review these suggestions against your agency's needs. Counts do not establish compliance or readiness. No changes have been made.",
+    ].join("\n");
+    return { answer, source: "facts", links: [
+      { label: "Home", href: "/dashboard" },
+      ...(hasPermission(ctx.role, "classes.write") ? [{ label: "Training sheet templates", href: "/training-sheet-templates" }, { label: "Reusable training components", href: "/training-sheet-templates/components" }] : []),
+      ...(hasPermission(ctx.role, "taskbooks.write") ? [{ label: "Create Task Book", href: createTaskBookPath() }] : []),
+      ...(hasPermission(ctx.role, "members.read") ? [{ label: "Members", href: "/members" }] : []),
+    ] };
+  }
+
   // Draft-only template assistance: no records or member data are sent to the model.
   if (!isAiMutationRequest(question) && /\b(draft|build|create|generate|design|improve)\b/i.test(question) && /\b(skill checklists?|grading systems?|ce categor(?:y|ies)|ce category sets?|training sheet templates?|training templates?)\b/i.test(question)) {
     assertPermission(ctx, "classes.write");
