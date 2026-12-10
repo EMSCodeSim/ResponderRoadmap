@@ -263,11 +263,11 @@ export default function ClassesPage() {
       if (fireCeMode && fireTotal > 24) throw new Error("CE allocations cannot exceed 24 hours per Training Sheet.");
       if (selectedCeComponentId && componentCeTotal > 24) throw new Error("CE credits cannot exceed 24 hours per training sheet.");
       const ceCredits = selectedCeComponentId
-        ? Object.entries(componentCeCredits).filter(([, hours]) => hours > 0).map(([category, hours]) => ({ category: `${selectedCeGroupName} — ${category}`.slice(0, 80), hours }))
+        ? Object.entries(componentCeCredits).map(([category, hours]) => ({ category: `${selectedCeGroupName} — ${category}`.slice(0, 80), hours }))
         : emsCeMode
-        ? Object.entries(emsCredits).filter(([, hours]) => hours > 0).map(([category, hours]) => ({ category, hours }))
+        ? Object.entries(emsCredits).map(([category, hours]) => ({ category, hours }))
         : fireCeMode
-          ? Object.entries(fireCredits).filter(([, hours]) => hours > 0).map(([category, hours]) => ({ category, hours }))
+          ? Object.entries(fireCredits).map(([category, hours]) => ({ category, hours }))
           : undefined;
       const payload = selectedCeComponentId
         ? { ...form, creditHours: componentCeTotal, ceCredits, notes: [Object.entries(componentCeCredits).filter(([, hours]) => hours > 0).map(([category, hours]) => `${selectedCeGroupName} — ${category}: ${hours} hr`).join(" · "), form.notes.trim()].filter(Boolean).join("\n\n") }
