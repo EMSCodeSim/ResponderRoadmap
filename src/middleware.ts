@@ -18,6 +18,12 @@ const PUBLIC = [
   "/firefighter-task-book-software",
 ];
 
+// Public marketing pages only; do not allow any child routes.
+const PUBLIC_CAREER_PAGES = new Set([
+  "/firefighter-career-record-app",
+  "/ems-career-log-app",
+]);
+
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (
@@ -31,7 +37,7 @@ export async function middleware(req: NextRequest) {
 
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   const session = token ? await verifySessionToken(token) : null;
-  const isPublic = PUBLIC.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  const isPublic = PUBLIC_CAREER_PAGES.has(pathname) || PUBLIC.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 
   if (!session && !isPublic && pathname !== "/") {
     const url = req.nextUrl.clone();
