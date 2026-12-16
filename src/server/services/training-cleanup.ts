@@ -2,6 +2,7 @@ import { prisma } from "@/server/db";
 import { HttpError } from "@/server/http";
 import type { AuthContext } from "@/server/permissions";
 import type { Prisma } from "@prisma/client";
+import { isUnfinishedTrainingSheet } from "@/lib/unfinished-training-sheet";
 
 export type CleanupType = "TASK_BOOK" | "ASSIGNMENT" | "TRAINING_SHEET" | "TEMPLATE";
 
@@ -35,7 +36,7 @@ export async function listTrainingCleanupItems(ctx: AuthContext) {
     prisma.trainingClass.findMany({
       where: { departmentId: ctx.departmentId },
       orderBy: { startsAt: "desc" },
-      select: { id: true, title: true, startsAt: true, createdAt: true, status: true, rmsStatus: true, roster: { select: { attendance: true, finalResult: true, writtenScore: true, ccfScore: true, skillResults: { select: { id: true } } } } },
+      select: { id: true, title: true, startsAt: true, createdAt: true, status: true, rmsStatus: true, instructorApprovedAt: true, rmsEnteredAt: true, roster: { select: { attendance: true, finalResult: true, writtenScore: true, ccfScore: true, skillResults: { select: { id: true } } } } },
     }),
     prisma.taskBookAssignment.findMany({
       where: { departmentId: ctx.departmentId, status: { in: ["NOT_STARTED", "OVERDUE"] }, completions: { none: {} } },
@@ -67,14 +68,15 @@ export async function listTrainingCleanupItems(ctx: AuthContext) {
     }
   }
 
-  const trainingSheets = classes.filter((row) => ["DRAFT", "ACTIVE"].includes(row.status)).map((row) => ({
+  const trainingSheets = classes.filter(isUnfinishedTrainingSheet).map((row) => ({
     id: row.id,
     title: row.title,
     detail: `${row.status.toLowerCase()} · ${row.roster.length} roster entries · ${row.roster.reduce((sum, entry) => sum + entry.skillResults.length, 0)} skill evaluations`,
     createdAt: row.createdAt,
   }));
 
-  const completedTrainingSheets = classes.filter((row) => ["COMPLETE", "CANCELLED"].includes(row.status)).map((row) => ({
+  const canRemoveCompletedSheets = ctx.role === "DEPARTMENT_ADMINISTRATOR";
+  const completedTrainingSheets = (canRemoveCompletedSheets ? classes.filter((row) => !isUnfinishedTrainingSheet(row)) : []).map((row) => ({
     id: row.id,
     title: row.title,
     detail: `${row.status.toLowerCase()} · ${row.roster.length} roster entries · RMS ${row.rmsStatus.toLowerCase().replaceAll("_", " ")}`,
@@ -98,6 +100,7 @@ export async function listTrainingCleanupItems(ctx: AuthContext) {
     })),
     trainingSheets,
     completedTrainingSheets,
+    canRemoveCompletedSheets,
     templates: trainingSheetTemplates.map((row) => ({ id: row.id, title: row.name, detail: row.archived ? "Archived Training Sheet template" : "Training Sheet template", createdAt: row.createdAt })),
     recovery: await prisma.trainingRecoveryItem.findMany({ where: { departmentId: ctx.departmentId, expiresAt: { gt: now } }, orderBy: { deletedAt: "desc" }, select: { id: true, entityType: true, title: true, deletedAt: true, expiresAt: true } }),
   };
@@ -158,11 +161,21 @@ export async function deleteTrainingCleanupItem(ctx: AuthContext, type: CleanupT
         include: { roster: { include: { skillResults: true } }, proctors: true, stations: true },
       });
       if (!row) throw new HttpError(404, "Training Sheet not found.");
+      const unfinishedOnly = ctx.role === "TRAINING_OFFICER";
+      if (unfinishedOnly && !isUnfinishedTrainingSheet(row)) {
+        throw new HttpError(409, "Training Officers can delete only draft or active Training Sheets that have not been approved or entered into RMS.");
+      }
       await saveRecoverySnapshot(tx, ctx, "TRAINING_SHEET", row.id, row.title, row);
       await tx.auditLog.create({ data: { departmentId: ctx.departmentId, actorId: ctx.userId, action: "training_cleanup.training_sheet_deleted", entityType: "TrainingClass", entityId: row.id, detailsJson: JSON.stringify({ title: row.title, status: row.status, rmsStatus: row.rmsStatus, rosterEntriesRemoved: row.roster.length, skillResultsRemoved: row.roster.reduce((sum, entry) => sum + entry.skillResults.length, 0) }) } });
       await tx.activityEvent.deleteMany({ where: { departmentId: ctx.departmentId, referenceId: row.id } });
       await tx.inboxNotification.deleteMany({ where: { departmentId: ctx.departmentId, referenceId: row.id } });
-      await tx.trainingClass.delete({ where: { id: row.id } });
+      // Recheck state in the write so a sheet approved while the confirmation dialog was
+      // open cannot be deleted by a Training Officer. A failed guard rolls back recovery and audit writes.
+      const removed = await tx.trainingClass.deleteMany({ where: {
+        id: row.id, departmentId: ctx.departmentId, updatedAt: row.updatedAt,
+        ...(unfinishedOnly ? { status: { in: ["DRAFT", "ACTIVE"] }, rmsStatus: "NOT_READY", instructorApprovedAt: null, rmsEnteredAt: null } : {}),
+      } });
+      if (removed.count !== 1) throw new HttpError(409, "This Training Sheet changed. Refresh it before trying again.");
       return { removed: true, type };
     }
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { Badge, Button, Card, Field, Flash, Input, Modal, PageHeader, Select, TextArea } from "@/components/ui";
 import { formatDate } from "@/lib/dates";
@@ -12,6 +12,8 @@ import { EMS_CE_CATEGORIES } from "@/lib/ems-ce-categories";
 import { elapsedTrainingHours, trainingCeOptions, type TrainingCeComponent } from "@/lib/training-sheet-app-fields";
 import { blsAtlasPreparationCsv, downloadBlsCsv } from "@/lib/bls-atlas-export";
 import { ClassRegistrationControls } from "@/components/class-registration-controls";
+import { TrainingRecordDeleteButton } from "@/components/training-library-actions";
+import { isUnfinishedTrainingSheet } from "@/lib/unfinished-training-sheet";
 import { CustomRosterField, type CustomRosterFieldDefinition } from "@/components/custom-roster-field";
 
 type SkillResult = {
@@ -159,6 +161,7 @@ type CloseoutTemplate = { id: string; name: string; trainingCategory: string; re
 
 export default function ClassDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const [detail, setDetail] = useState<ClassDetail | null>(null);
   const [studentId, setStudentId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -522,7 +525,7 @@ export default function ClassDetailPage() {
         kicker={`${detail.classType.replaceAll("_", " ")} · ${detail.checklistVersion ? `${detail.checklistTitle} v${detail.checklistVersion}` : detail.checklistTitle}`}
         title={detail.title}
         description={`${formatDate(detail.startsAt)}${detail.location ? ` · ${detail.location}` : ""} · Proctors: ${detail.proctors.map((item) => item.name).join(", ")}`}
-        actions={<><Link href={`/smart-import?classId=${encodeURIComponent(detail.id)}`}><Button variant="secondary">Import roster</Button></Link><Link href={`/reports/class-training-sheet/${detail.id}`}><Button variant="secondary">Training sheet / RMS export</Button></Link><Button variant="secondary" onClick={() => window.print()}>Print results</Button>{detail.classType === "CPR" ? <><Button variant="secondary" onClick={() => exportBlsAtlas("roster")}>Atlas roster prep CSV</Button><Button variant="secondary" onClick={() => exportBlsAtlas("review")}>BLS eligibility report CSV</Button></> : null}{detail.status === "DRAFT" ? <Button onClick={() => updateStatus("ACTIVE")} disabled={busy}>Start training</Button> : null}{["DRAFT", "ACTIVE"].includes(detail.status) ? <Button variant="success" onClick={openDocumentation} disabled={busy}>Finish Documentation</Button> : null}{detail.status === "COMPLETE" && detail.rmsStatus === "NOT_READY" ? <Button variant="success" onClick={approveExisting} disabled={busy || savedApprovalBlockers.length > 0} aria-describedby={savedApprovalBlockers.length ? "saved-approval-blockers" : undefined}>Approve Training Sheet</Button> : null}{detail.rmsStatus === "AWAITING_ENTRY" ? <Button variant="success" onClick={() => { setRmsReference(detail.rmsReference || ""); setRmsNote(detail.rmsEntryNote || ""); setRmsOpen(true); }} disabled={busy}>Mark Entered into RMS</Button> : null}</>}
+        actions={<>{canAssignBooks && isUnfinishedTrainingSheet(detail) ? <TrainingRecordDeleteButton id={detail.id} title={detail.title} type="TRAINING_SHEET" detail="Remove this unfinished sheet from the department training library." onRemoved={() => router.push("/classes")} /> : null}<Link href={`/smart-import?classId=${encodeURIComponent(detail.id)}`}><Button variant="secondary">Import roster</Button></Link><Link href={`/reports/class-training-sheet/${detail.id}`}><Button variant="secondary">Training sheet / RMS export</Button></Link><Button variant="secondary" onClick={() => window.print()}>Print results</Button>{detail.classType === "CPR" ? <><Button variant="secondary" onClick={() => exportBlsAtlas("roster")}>Atlas roster prep CSV</Button><Button variant="secondary" onClick={() => exportBlsAtlas("review")}>BLS eligibility report CSV</Button></> : null}{detail.status === "DRAFT" ? <Button onClick={() => updateStatus("ACTIVE")} disabled={busy}>Start training</Button> : null}{["DRAFT", "ACTIVE"].includes(detail.status) ? <Button variant="success" onClick={openDocumentation} disabled={busy}>Finish Documentation</Button> : null}{detail.status === "COMPLETE" && detail.rmsStatus === "NOT_READY" ? <Button variant="success" onClick={approveExisting} disabled={busy || savedApprovalBlockers.length > 0} aria-describedby={savedApprovalBlockers.length ? "saved-approval-blockers" : undefined}>Approve Training Sheet</Button> : null}{detail.rmsStatus === "AWAITING_ENTRY" ? <Button variant="success" onClick={() => { setRmsReference(detail.rmsReference || ""); setRmsNote(detail.rmsEntryNote || ""); setRmsOpen(true); }} disabled={busy}>Mark Entered into RMS</Button> : null}</>}
       />
       <Flash message={error} tone="danger" />
       {(detail.ceCredits?.length || hasGradingConfig) ? <Card className="no-print mb-4 p-4"><h2 className="font-bold">Template requirements{detail.templateName ? ` · ${detail.templateName} v${detail.templateRevision || 1}` : ""}</h2>{detail.ceCredits?.length ? <p className="mt-1 text-sm text-navy-700"><strong>Training credit allocation:</strong> {detail.ceCredits.map((item) => `${item.hours} hr ${item.category}`).join(" · ")}</p> : null}{hasGradingConfig ? <p className="mt-1 text-sm text-navy-700"><strong>Required grades:</strong> {[showWrittenScore ? `Written test${detail.gradingConfig.writtenTestPassPercent != null ? ` ≥${detail.gradingConfig.writtenTestPassPercent}%` : ""}` : "", showCcfScore ? `CCF${detail.gradingConfig.ccfPassPercent != null ? ` ≥${detail.gradingConfig.ccfPassPercent}%` : ""}` : ""].filter(Boolean).join(" · ") || "Custom student grading only"}</p> : null}{detail.gradingConfig.rmsEntryCategories?.length ? <p className="mt-1 text-sm text-navy-700"><strong>RMS entry categories:</strong> {detail.gradingConfig.rmsEntryCategories.join(" · ")}</p> : null}</Card> : null}

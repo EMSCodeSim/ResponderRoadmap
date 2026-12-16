@@ -51,6 +51,7 @@ export function TrainingRecordDeleteButton({
   const [notice, setNotice] = useState<string | null>(null);
 
   async function remove() {
+    if (busy || notice) return;
     setBusy(true);
     setError(null);
     try {
@@ -66,13 +67,13 @@ export function TrainingRecordDeleteButton({
   }
 
   return <>
-    <Button type="button" variant="danger" className="min-h-9 px-3 text-xs" onClick={(event) => { event.stopPropagation(); setError(null); setOpen(true); }}>Delete</Button>
+    <Button type="button" variant="danger" className="min-h-9 px-3 text-xs" disabled={Boolean(notice)} onClick={(event) => { event.stopPropagation(); setError(null); setOpen(true); }}>{type === "TRAINING_SHEET" ? "Delete Training Sheet" : "Delete"}</Button>
     {notice ? <span role="status" className="text-xs font-medium text-ok">Removed · restorable for 7 days</span> : null}
-    <Modal open={open} title="Remove this record?" onClose={() => { if (!busy) setOpen(false); }}>
+    <Modal open={open} title={type === "TRAINING_SHEET" ? "Delete this Training Sheet?" : "Remove this record?"} onClose={() => { if (!busy) setOpen(false); }}>
       <div className="space-y-4">
         <p className="font-semibold text-navy-900">{title}</p>
         <p className="text-sm text-navy-600">{detail}</p>
-        <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">This record can be restored for seven days. Training history with attendance, evaluations, or member work is protected.</p>
+        <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">{type === "TRAINING_SHEET" ? <>The sheet and any saved attendance, scores, and skill results will be removed from Roadmap. Restore it from <a href="/training-cleanup" className="font-semibold underline">Training record cleanup</a> within seven days. Nothing is removed from your department RMS.</> : "This record can be restored for seven days. Training history with attendance, evaluations, or member work is protected."}</p>
         {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
         <div className="flex justify-end gap-2"><Button type="button" variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button><Button type="button" variant="danger" disabled={busy} onClick={() => void remove()}>{busy ? "Deleting…" : "Delete record"}</Button></div>
       </div>
