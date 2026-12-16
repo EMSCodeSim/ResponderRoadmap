@@ -26,6 +26,7 @@ export function summarizeMember(
     id: string;
     role: string;
     status: string;
+    displayName?: string | null;
     rank: string | null;
     position: string | null;
     station: string | null;
@@ -99,7 +100,8 @@ export function summarizeMember(
   return {
     id: membership.id,
     userId: membership.user.id,
-    name: membership.user.name,
+    name: membership.displayName ?? membership.user.name,
+    displayName: membership.displayName ?? null,
     email: membership.user.email,
     phone: membership.user.phone,
     role: membership.role,
@@ -206,6 +208,8 @@ export async function listMembers(
       trainingHours: Math.round((hoursByMember.get(membership.id) ?? 0) * 100) / 100,
     }),
   );
+
+  rows.sort((a, b) => a.name.localeCompare(b.name));
 
   if (filters.query) {
     const q = filters.query.toLowerCase();
@@ -607,6 +611,7 @@ export async function updateMember(
   input: {
     role?: Role;
     status?: MembershipStatus;
+    displayName?: string | null;
     rank?: string | null;
     position?: string | null;
     station?: string | null;
@@ -615,6 +620,10 @@ export async function updateMember(
   },
 ) {
   assertPermission(ctx, "members.write");
+  if (input.displayName != null && (typeof input.displayName !== "string" || input.displayName.trim().length > 120)) {
+    throw new HttpError(400, "Department display name must be 120 characters or fewer.");
+  }
+  const displayName = input.displayName === undefined ? undefined : input.displayName?.trim() || null;
   if (input.role !== undefined && !ROLES.includes(input.role)) throw new HttpError(400, "Choose a valid department role.");
   const membership = await prisma.departmentMembership.findFirst({
     where: { id: membershipId, departmentId: ctx.departmentId },
@@ -634,13 +643,14 @@ export async function updateMember(
     return tx.departmentMembership.update({
     where: { id: membership.id },
     data: {
-      role: input.role ?? membership.role,
-      status: input.status ?? membership.status,
-      rank: input.rank === undefined ? membership.rank : input.rank,
-      position: input.position === undefined ? membership.position : input.position,
-      station: input.station === undefined ? membership.station : input.station,
-      shift: input.shift === undefined ? membership.shift : input.shift,
-      employeeNumber: input.employeeNumber === undefined ? membership.employeeNumber : input.employeeNumber,
+      role: input.role,
+      status: input.status,
+      displayName,
+      rank: input.rank,
+      position: input.position,
+      station: input.station,
+      shift: input.shift,
+      employeeNumber: input.employeeNumber,
     },
     });
   });
@@ -655,6 +665,11 @@ export async function updateMember(
       from: membership.status,
       to: input.status,
     });
+  }
+  const fields = ["displayName", "rank", "position", "station", "shift", "employeeNumber"] as const;
+  const changedFields = fields.filter((field) => input[field] !== undefined && updated[field] !== membership[field]);
+  if (changedFields.length) {
+    await writeAudit(ctx, "membership.details_updated", "DepartmentMembership", membership.id, { fields: changedFields });
   }
   return updated;
 }

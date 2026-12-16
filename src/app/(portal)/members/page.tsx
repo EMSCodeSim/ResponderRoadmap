@@ -101,6 +101,8 @@ export default function MembersPage() {
 
   const canRemoveMembers = currentRole === "TRAINING_OFFICER" || currentRole === "DEPARTMENT_ADMINISTRATOR";
 
+  const editHref = (id: string) => `/members/${id}#member-details`;
+
   const books = useMemo(
     () => [...new Set(data?.members.flatMap((row) => row.activeTaskBooks.map((item) => item.taskBookTitle)) ?? [])],
     [data],
@@ -111,7 +113,7 @@ export default function MembersPage() {
       <PageHeader
         kicker="Members"
         title="Member Progress"
-        description="Who is working on what, how far they are, and who needs attention. This is operational status, not a performance rating."
+        description={canRemoveMembers ? "Review progress or use Manage to update a member’s details and certifications." : "Who is working on what, how far they are, and who needs attention. This is operational status, not a performance rating."}
         actions={peopleActions.includes("enrollment") || peopleActions.includes("evaluators") ? (
           <div className="flex flex-wrap gap-2">
             {peopleActions.includes("enrollment") ? (
@@ -210,6 +212,7 @@ export default function MembersPage() {
                     </td>
                     {canRemoveMembers ? (
                       <td>
+                        <Link href={editHref(member.id)} className="mr-3 inline-flex min-h-10 items-center font-semibold text-fire underline" aria-label={`Manage ${member.name}`}>Manage</Link>
                         {member.status === "ACTIVE" && member.id !== currentMemberId && (member.role !== "DEPARTMENT_ADMINISTRATOR" || currentRole === "DEPARTMENT_ADMINISTRATOR") ? (
                           <button
                             type="button"
@@ -244,6 +247,7 @@ export default function MembersPage() {
                   <p className="mt-2 text-sm font-semibold text-navy-800">Training this year: {member.trainingHours.toLocaleString(undefined, { maximumFractionDigits: 2 })} hrs</p>
                   <p className="mt-2 text-xs text-navy-500">{relativeTime(member.lastActivity)}{member.dueDate ? ` · Due ${formatDate(member.dueDate)}` : ""}</p>
                 </Link>
+                {canRemoveMembers ? <Link href={editHref(member.id)} className="mt-2 inline-flex min-h-11 items-center font-semibold text-fire underline" aria-label={`Manage ${member.name}`}>Manage</Link> : null}
               </li>
             ))}
           </ul>
