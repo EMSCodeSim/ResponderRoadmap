@@ -7,7 +7,7 @@ import { Badge, Button, Card, Flash, Input, Modal, PageHeader } from "@/componen
 
 type Item = { id: string; title: string; detail: string; createdAt: string };
 type RecoveryItem = { id: string; entityType: string; title: string; deletedAt: string; expiresAt: string };
-type CleanupData = { taskBooks: Item[]; assignments: Item[]; unstartedAssignments: Item[]; trainingSheets: Item[]; completedTrainingSheets: Item[]; templates: Item[]; recovery: RecoveryItem[] };
+type CleanupData = { taskBooks: Item[]; assignments: Item[]; unstartedAssignments: Item[]; trainingSheets: Item[]; completedTrainingSheets: Item[]; canRemoveCompletedSheets?: boolean; templates: Item[]; recovery: RecoveryItem[] };
 type CleanupType = "TASK_BOOK" | "ASSIGNMENT" | "TRAINING_SHEET" | "TEMPLATE";
 type SelectedItem = { id: string; title: string; type: CleanupType; description: string };
 
@@ -56,6 +56,7 @@ export default function TrainingCleanupPage() {
     { title: "Completed Training Sheets", description: "Remove test or duplicate sheets, including their attendance, scores, skill evaluations, CE credits, and Roadmap training-hour totals. Removal affects Responder Roadmap records; it does not remove an entry from your department RMS.", rows: data?.completedTrainingSheets || [], type: "TRAINING_SHEET" },
     { title: "Training Sheet templates", description: "Removing a template does not change past sheets; their settings are saved with each record.", rows: data?.templates || [], type: "TEMPLATE" },
   ];
+  const visibleSections = sections.filter((section) => section.title !== "Completed Training Sheets" || data?.canRemoveCompletedSheets);
 
   return <div>
     <PageHeader kicker="Department administration" title="Manage and remove content" description="Manage department-created records regardless of who created them. Edit from the libraries below; remove eligible items here." actions={<Button variant="secondary" onClick={() => void load()} disabled={busy}>Refresh</Button>} />
@@ -68,9 +69,9 @@ export default function TrainingCleanupPage() {
     </div>
     <div className="mb-4 space-y-2"><Flash message={error} tone="danger" /><Flash message={notice} tone="current" /></div>
     <div className="mb-4"><Input aria-label="Search department content" placeholder="Search by title, status, member, or date details" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
-    <Card className="mb-5 border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>Training Sheets can be removed as test, duplicate, or unfinished records.</strong> Removing a sheet clears its Roadmap roster, attendance, scores, skill evaluations, CE credits, and training hours when present; it does not change your department RMS. Restore eligible removals for seven days. Task Books with linked assignments, classes, roles, or expectations remain protected, as do assignments with submitted work. All removal and restore actions are recorded in audit history.</Card>
+    <Card className="mb-5 border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>{data?.canRemoveCompletedSheets ? "Training Sheets can be removed as test, duplicate, or unfinished records." : "Training Officers can remove unfinished Training Sheets."}</strong> Removing a sheet clears its Roadmap roster, attendance, scores, skill evaluations, CE credits, and training hours when present; it does not change your department RMS. Restore eligible removals for seven days. Task Books with linked assignments, classes, roles, or expectations remain protected, as do assignments with submitted work. All removal and restore actions are recorded in audit history.</Card>
     <div className="space-y-5">
-      {sections.map((section) => <Card key={section.title} className="p-5">
+      {visibleSections.map((section) => <Card key={section.title} className="p-5">
         {(() => {
           const term = search.trim().toLowerCase();
           const visibleRows = section.rows.filter((item) => !term || `${item.title} ${item.detail} ${new Date(item.createdAt).toLocaleDateString()}`.toLowerCase().includes(term));
