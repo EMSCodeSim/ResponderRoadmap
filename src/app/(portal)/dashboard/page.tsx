@@ -500,7 +500,7 @@ function TrainingGapsHome({ report, failed, retry }: ReturnType<typeof useTraini
         key: `frequency-${row.category}`,
         title: row.category.replaceAll("_", " "),
         kind: "Frequency gap",
-        detail: `${row.membersBelowTarget} of ${row.membersExpected} members are below the ${row.targetHours}-hour annual target. Recorded frequency is below the department expectation.`,
+        detail: `${row.membersBelowTarget} of ${row.membersExpected} expected members are below their individual annual hour targets.`,
         action: "Assign Training",
         href: createAssignmentPath(),
         impact: row.membersBelowTarget * 2,
