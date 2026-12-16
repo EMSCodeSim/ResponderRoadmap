@@ -600,6 +600,7 @@ export async function getDashboard(ctx: AuthContext) {
     });
 
   return {
+    canViewTrainingReports: hasPermission(ctx.role, "reports.read"),
     summary: {
       activeMembers: members.length,
       activeTaskBooks: templates.length,

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { ShiftTrainingProgress } from "@/components/shift-training-progress";
+import type { TrainingProgressMember } from "@/lib/shift-training-progress";
 import { Badge, Button, Card, Input, PageHeader, ProgressBar, Select } from "@/components/ui";
 import { relativeTime } from "@/lib/dates";
 import { operationalStatusTone, type OperationalStatus } from "@/lib/member-status";
@@ -68,6 +70,7 @@ type DepartmentClass = { id: string; title: string; startsAt: string; location: 
 
 type Dashboard = {
   personal?: boolean;
+  canViewTrainingReports?: boolean;
   instructor?: boolean;
   instructorHome?: { nextClass: InstructorClass | null; upcoming: InstructorClass[]; inProgress: InstructorClass[]; recentlyCompleted: InstructorClass[] };
   summary: {
@@ -141,6 +144,8 @@ type Dashboard = {
 };
 
 type HomeGapReport = {
+  year: number;
+  allRows: TrainingProgressMember[];
   coverageByCategory: Array<{ category: string; targetHours: number; recordedHours: number; membersExpected: number; membersBelowTarget: number; membersWithRecordedHours: number }>;
   topicCoverageByRequirement: Array<{ templateId: string; templateTitle: string; topic: string; expectedMembers: number; membersUncovered: number; membersLimited: number; membersNeedingFollowUp: number; practiceCount: number; passCount: number }>;
 };
@@ -275,6 +280,7 @@ function TrainingOfficerHome({ data, workQueue, queueStatus, retry }: { data: Da
   );
   const waiting = workQueue?.waitingItems ?? [];
   const immediate = items.slice(0, 5);
+  const trainingAnalysis = useTrainingAnalysis(data.canViewTrainingReports === true);
   return <div className="space-y-6">
     <section id="needs-attention" className="grid gap-4 scroll-mt-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
       {queueStatus === "ready" ? <Card className="p-5">
@@ -310,19 +316,16 @@ function TrainingOfficerHome({ data, workQueue, queueStatus, retry }: { data: Da
 
     <ActivationChecklist data={data} />
 
-    <section>
-      <div className="mb-3">
-        <div className="kicker">TRENDS</div>
-        <h2 className="display mt-1 text-2xl font-bold">Training activity by shift</h2>
-      </div>
+    {data.canViewTrainingReports ? <section>
+      <ShiftTrainingProgress rows={trainingAnalysis.report?.allRows} year={trainingAnalysis.report?.year} failed={trainingAnalysis.failed} retry={trainingAnalysis.retry} />
       <ShiftTrainingHours />
-    </section>
+    </section> : null}
 
     {data.memberProgress ? <PeopleToFollowUp rows={data.memberProgress} /> : null}
 
     <UpcomingTrainingHome />
 
-    <TrainingGapsHome />
+    {data.canViewTrainingReports ? <TrainingGapsHome {...trainingAnalysis} /> : null}
 
     <section className="space-y-6">
       <WorkInProgress taskBooks={data.taskBookProgress} />
@@ -457,18 +460,28 @@ function CanonicalWorkQueue({ queue }: { queue: WorkQueue | null }) {
   );
 }
 
-function TrainingGapsHome() {
+function useTrainingAnalysis(enabled: boolean) {
   const [report, setReport] = useState<HomeGapReport | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
-    api<HomeGapReport>("reports/training-gaps")
-      .then((result) => { if (active) setReport(result); })
+    api<HomeGapReport>("reports/training-gaps", { cache: "no-store" })
+      .then((result) => {
+        if (!active) return;
+        if (!Array.isArray(result?.allRows)) setFailed(true);
+        else setReport(result);
+      })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [attempt]);
+  }, [attempt, enabled]);
 
+  const retry = () => { setFailed(false); setReport(null); setAttempt((value) => value + 1); };
+  return { report, failed, retry };
+}
+
+function TrainingGapsHome({ report, failed, retry }: ReturnType<typeof useTrainingAnalysis>) {
   const opportunities = [
     ...(report?.topicCoverageByRequirement
       .filter((row) => row.membersNeedingFollowUp > 0)
@@ -487,7 +500,7 @@ function TrainingGapsHome() {
         key: `frequency-${row.category}`,
         title: row.category.replaceAll("_", " "),
         kind: "Frequency gap",
-        detail: `${row.membersBelowTarget} of ${row.membersExpected} members are below the ${row.targetHours}-hour annual target. Recorded frequency is below the department expectation.`,
+        detail: `${row.membersBelowTarget} of ${row.membersExpected} expected members are below their individual annual hour targets.`,
         action: "Assign Training",
         href: createAssignmentPath(),
         impact: row.membersBelowTarget * 2,
@@ -518,7 +531,7 @@ function TrainingGapsHome() {
     {failed ? (
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <p role="alert" className="text-sm text-navy-600">Training analysis couldn’t load.</p>
-        <Button variant="secondary" onClick={() => { setFailed(false); setAttempt((value) => value + 1); }}>Retry training analysis</Button>
+        <Button variant="secondary" onClick={retry}>Retry training analysis</Button>
       </div>
     ) : !report ? (
       <p role="status" className="mt-4 text-sm text-navy-500">Loading training analysis…</p>

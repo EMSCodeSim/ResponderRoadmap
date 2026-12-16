@@ -636,7 +636,7 @@ export async function trainingGapsReport(ctx: AuthContext) {
         },
       ]),
     );
-    return { memberId: member.id, memberName: member.user.name, rank: member.rank, position: member.position, station: member.station, shift: member.shift, expectationProfiles: matchingProfiles.map((profile) => profile.name), trainingHoursByCategory, topicCoverage, gaps, gapCount: gaps.length };
+    return { memberId: member.id, memberName: member.displayName?.trim() || member.user.name, rank: member.rank, position: member.position, station: member.station, shift: member.shift, expectationProfiles: matchingProfiles.map((profile) => profile.name), trainingHoursByCategory, topicCoverage, gaps, gapCount: gaps.length };
   });
 
   const withGaps = rows.filter((row) => row.gapCount > 0);
