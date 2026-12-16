@@ -7,7 +7,7 @@
   font: 17px/1.55 Arial, sans-serif;
 }
 .home :is(h1,h2,h3,p,dl,dd) { margin: 0; }
-.home :is(.wrap,.hero,.split,.kit) { width: min(90%,1240px); margin-inline: auto; }
+.home :is(.wrap,.split,.kit) { width: min(90%,1240px); margin-inline: auto; }
 .wrap, .home nav, .actions, .kit {
   display: flex;
   align-items: center;
@@ -20,15 +20,21 @@
 .home a:hover, .home summary:hover { color: var(--red); }
 .home header > a { border: 1px solid; padding: 9px 19px; border-radius: 4px; }
 .home :is(h1,h2) { font-family: Georgia, "Times New Roman", serif; font-weight: 700; line-height: 1.02; letter-spacing: -.048em; text-wrap: balance; }
-.hero, .split { display: grid; align-items: center; }
-.hero { grid-template-columns: 44% 56%; padding-block: clamp(48px,5.5vw,84px); }
-.example { text-align: center; }
-.example a { display: inline-block; padding: 12px 0; }
-.example span { color: var(--red); margin-left: 6px; }
+.split { display: grid; align-items: center; }
+.hero {
+  color: white;
+  background: linear-gradient(90deg, rgba(4,15,28,.86), rgba(4,15,28,.56) 36%, transparent 66%),
+    url("/images/roadmap-homepage-bg.webp") center 87% / cover no-repeat #061323;
+  padding: clamp(56px,6vw,100px) max(5%, (100% - 1240px)/2);
+}
+.hero > div { max-width: min(49%, 565px); }
+.hero .label, .hero a:not(.button):hover { color: #ffbb93; }
+.hero .example { display: inline-block; margin-top: 24px; padding: 6px 0; }
+.example span { color: #ffbb93; margin-left: 6px; }
 .home h1 { font-size: clamp(52px,6.1vw,86px); margin-block: 24px; }
 .home h2 { font-size: clamp(36px,3.6vw,52px); margin-top: 16px; }
 .home p:not(.label) { max-width: 49ch; margin-top: 18px; color: #40515a; }
-.hero p:not(.label) { font-size: clamp(18px,1.45vw,21px); max-width: 41ch; }
+.home .hero p:not(.label) { color: #f3f6fa; font-size: clamp(18px,1.45vw,21px); max-width: 41ch; }
 .home img:not(header img) { width: 100%; height: auto; display: block; }
 .label, .record small { font: bold 12px/1.5 "Courier New", monospace; text-transform: uppercase; letter-spacing: .1em; }
 .label { color: var(--red); }
@@ -65,13 +71,19 @@
 @media (max-width: 940px) {
   .home nav { display: none; }
   .split { gap: 5%; }
-  .hero { grid-template-columns: 1fr 1fr; }
+  .hero > div { max-width: 60%; }
 }
 @media (max-width: 760px) {
   .wrap { padding-block: 15px; gap: 8px; }
   .home header > a { padding: 8px 12px; white-space: nowrap; }
-  .hero, .split { grid-template-columns: 1fr; gap: 34px; padding-block: 46px; }
-  .hero { padding-bottom: 30px; }
+  .split { grid-template-columns: 1fr; gap: 34px; padding-block: 46px; }
+  .hero {
+    background: linear-gradient(#061323, transparent 44%) bottom / 100% 56.3vw no-repeat,
+      url("/images/roadmap-homepage-bg.webp") bottom / 100% auto no-repeat #061323;
+    padding-block: 42px 48vw;
+  }
+  .hero > div { max-width: 100%; }
+  .hero .example { margin-top: 14px; }
   .home h1 { font-size: clamp(39px,12vw,66px); margin-block: 18px; }
   .home h2 { font-size: 36px; }
   .label { font-size: 11px; letter-spacing: .05em; }

@@ -33,10 +33,7 @@ export function LandingPage() {
                 Get the iPhone app
               </TrackedLink>
             </div>
-          </div>
-          <div className={styles.example}>
-            <Image src="/engine-24.svg" width={800} height={360} priority unoptimized alt="Side elevation of Engine 24, a red and white pumper" />
-            <a href="#workflow">View a sample Task Book <span aria-hidden="true">↓</span></a>
+            <a className={styles.example} href="#workflow">View a sample Task Book <span aria-hidden="true">↓</span></a>
           </div>
         </section>
 
