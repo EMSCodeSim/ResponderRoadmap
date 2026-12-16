@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Badge, Button, Card, ProgressBar, Select } from "@/components/ui";
+import { drillDraftHref } from "@/lib/drill-draft";
 import { memberProgressPath } from "@/lib/routes";
 import { summarizeShiftTrainingProgress, type TrainingProgressMember } from "@/lib/shift-training-progress";
 
@@ -17,6 +18,10 @@ export function ShiftTrainingProgress({ rows, year, failed, retry }: {
   const [shiftKey, setShiftKey] = useState<string | null>(null);
   const current = requirements.find((entry) => entry.id === requirementId) ?? requirements[0];
   const selected = current?.shifts.find((shift) => shift.key === shiftKey && shift.expected > 0);
+
+  const draftHref = current?.skillTitle && selected
+    ? drillDraftHref(current.skillTitle, selected.members.filter((member) => !member.met).map((member) => member.id))
+    : null;
 
   return <Card className="mb-4 p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -62,6 +67,10 @@ export function ShiftTrainingProgress({ rows, year, failed, retry }: {
       <div id="shift-target-members" aria-live="polite">
         {selected ? <section className="mt-4 border-t border-navy-200 pt-3" aria-labelledby="shift-target-members-title">
           <h3 id="shift-target-members-title" className="font-bold">{selected.label} · {selected.met} of {selected.expected} met</h3>
+          {draftHref ? <div className="mt-2 flex flex-wrap items-center gap-3">
+            <Link href={draftHref} prefetch={false} className="inline-flex min-h-11 items-center rounded-md bg-fire px-4 text-sm font-semibold text-white hover:bg-fire-dark">Create Drill</Link>
+            <p className="text-sm text-navy-600">Review the skill and the {selected.expected - selected.met} still needing it before assigning.</p>
+          </div> : null}
           <ul className="mt-2 divide-y divide-navy-100">{selected.members.map((member) => <li key={member.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <Link href={memberProgressPath(member.id, current.kind === "hours" ? "training-history" : "task-books")} className="inline-flex min-h-10 items-center break-words text-sm font-semibold text-fire underline">{member.name}</Link>
             <div className="flex flex-wrap items-center gap-2 text-sm text-navy-700">{member.detail} <Badge tone={member.met ? "current" : "warn"}>{member.met ? "Met" : "Needs attention"}</Badge></div>
