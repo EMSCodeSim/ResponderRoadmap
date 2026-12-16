@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { readDrillDraft } from "@/lib/drill-draft";
+import { gradingSnapshot } from "@/lib/assignment-grading";
+import { AssignmentGradingPreview } from "@/components/assignment-grading-preview";
 import { AI_UNAVAILABLE_MESSAGE } from "@/lib/ai-safety";
 import { Button, Card, Field, Flash, Input, PageHeader, Select, TextArea } from "@/components/ui";
 
@@ -19,6 +21,7 @@ type Member = {
 };
 
 type Session = { role: string | null };
+type GradingOption = { id: string; name: string; kind: string; data: unknown };
 type CreateResult = { created: number; skipped: number; taskBookId: string; title: string };
 type AiDraft = {
   title: string;
@@ -32,7 +35,7 @@ type AiDraft = {
 
 export default function CreateAssignmentPage() {
   const router = useRouter();
-  const [gradeOptions, setGradeOptions] = useState<Array<{ id: string; name: string; kind: string }>>([]);
+  const [gradeOptions, setGradeOptions] = useState<GradingOption[]>([]);
   const [gradingStatus, setGradingStatus] = useState<"loading" | "ready" | "error">("loading");
   const [members, setMembers] = useState<Member[]>([]);
   const [role, setRole] = useState<string | null>(null);
@@ -90,6 +93,14 @@ export default function CreateAssignmentPage() {
   const shifts = useMemo(() => [...new Set(members.map((m) => m.shift).filter(Boolean))] as string[], [members]);
   const canAssign = role === "TRAINING_OFFICER" || role === "DEPARTMENT_ADMINISTRATOR";
 
+  const gradePreview = useMemo(() => {
+    if (!form.gradingComponentId) return { grading: null, error: false };
+    const selected = gradeOptions.find((option) => option.id === form.gradingComponentId);
+    if (!selected) return { grading: null, error: true };
+    try { return { grading: gradingSnapshot(selected.name, JSON.stringify(selected.data)), error: false }; }
+    catch { return { grading: null, error: true }; }
+  }, [form.gradingComponentId, gradeOptions]);
+
   useEffect(() => {
     if (!canAssign) return;
     api<typeof gradeOptions>("training-sheet-components")
@@ -131,6 +142,7 @@ export default function CreateAssignmentPage() {
   }
 
   async function submit() {
+    if (gradePreview.error) return;
     if (!form.title.trim()) {
       setError("Enter an Assignment title.");
       return;
@@ -307,6 +319,7 @@ export default function CreateAssignmentPage() {
                 </Select>
                 {gradingStatus !== "ready" ? <p className="mt-1 text-xs text-navy-600" role={gradingStatus === "error" ? "alert" : "status"}>{gradingStatus === "error" ? "Grading systems couldn’t load. Refresh to try again." : "Loading grading systems…"}</p> : null}
               </Field>
+              <AssignmentGradingPreview {...gradePreview} />
               <details className="rounded-md border border-navy-200 p-4"><summary className="cursor-pointer text-sm font-semibold text-navy-900">Evaluator and approval options</summary>
               <div className="mt-4 grid gap-4">
               <Field label="Evaluator" hint="Optional">
@@ -329,7 +342,7 @@ export default function CreateAssignmentPage() {
               ) : null}
               <Field label="Assignment note"><TextArea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
               </div></details>
-              <Button onClick={() => void submit()} disabled={busy || !canAssign || !form.title.trim() || (targetMode === "MEMBERS" && form.membershipIds.length === 0) || (targetMode === "GROUP" && !form.rank && !form.station && !form.shift)}>{busy ? "Assigning…" : "Assign Training"}</Button>
+              <Button onClick={() => void submit()} disabled={busy || !canAssign || gradePreview.error || !form.title.trim() || (targetMode === "MEMBERS" && form.membershipIds.length === 0) || (targetMode === "GROUP" && !form.rank && !form.station && !form.shift)}>{busy ? "Assigning…" : "Assign Training"}</Button>
               <p className="text-xs text-navy-500">Assigned work appears on the member dashboard, Member Progress, and the evaluator queue when submitted. AI cannot assign this for you.</p>
             </div>
           </Card>
