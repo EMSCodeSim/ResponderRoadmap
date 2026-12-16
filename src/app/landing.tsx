@@ -12,7 +12,7 @@ export function LandingPage() {
       <header className={styles.wrap}>
         <BrandLockup size={36} invert={false} compactOnMobile />
         <nav aria-label="Product sections">
-          <a href="#workflow">How it works</a>
+          <a href="#workflow">Task Books</a>
           <a href="#views">Member app</a>
           <a href="#kit">Free training kit</a>
         </nav>
@@ -22,9 +22,9 @@ export function LandingPage() {
       <main>
         <section className={styles.hero}>
           <div>
-            <p className={styles.label}>Fire &amp; EMS qualification tracking</p>
-            <h1>Who’s signed off on Engine 24?</h1>
-            <p>See who’s qualified to drive, who still needs a check ride, and which evaluations are waiting for your signature.</p>
+            <p className={styles.label}>Department qualification tracking</p>
+            <h1>Task Books for Fire &amp; EMS</h1>
+            <p>Build a Task Book for each role. Assign it to your crew, track each skill, and see which sign-offs are still missing.</p>
             <div className={styles.actions}>
               <TrackedLink href="/demo" event="homepage_demo_clicked" className={styles.button}>
                 Try the department demo <span aria-hidden="true">→</span>
@@ -34,21 +34,25 @@ export function LandingPage() {
               </TrackedLink>
             </div>
           </div>
-          <Image src="/engine-24.svg" width={800} height={360} priority unoptimized alt="Side elevation of Engine 24, a red and white pumper" />
+          <div className={styles.example}>
+            <Image src="/engine-24.svg" width={800} height={360} priority unoptimized alt="Side elevation of Engine 24, a red and white pumper" />
+            <a href="#workflow">View a sample Task Book <span aria-hidden="true">↓</span></a>
+          </div>
         </section>
 
         <section id="workflow" className={styles.band}>
           <div className={styles.split}>
             <div>
-              <p className={styles.label}>Sample Task Book</p>
-              <h2>Driver / Operator</h2>
-              <p>Reyes has finished the last check ride. The evaluator still needs to sign it, and the department has the final say on qualification.</p>
+              <p className={styles.label}>Engine 24 · Sample record</p>
+              <h2>Driver / Operator Task Book</h2>
+              <p>Reyes finished all three check rides on Engine 24. The last ride still needs an evaluator’s signature before the department can approve the qualification.</p>
             </div>
             <div className={styles.record}>
               <h3>A. Reyes <small>Engine 24</small></h3>
               <dl>
                 <div><dt>Apparatus inspection</dt><dd>Signed off</dd></div>
                 <div><dt>Cone course</dt><dd>Signed off</dd></div>
+                <div><dt>Check rides 1 and 2</dt><dd>Signed off</dd></div>
                 <div><dt>Check ride 3 of 3</dt><dd>Awaiting review</dd></div>
                 <div><dt>Qualification</dt><dd>Pending</dd></div>
               </dl>
