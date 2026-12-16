@@ -414,7 +414,7 @@ export default function ClassesPage() {
                 <Link href={`/classes/${row.id}`} className="inline-flex min-h-10 items-center rounded-md bg-fire px-3 text-sm font-semibold text-white">{sheetAction(row)}</Link>
                 <Link href={`/reports/class-training-sheet/${row.id}`} className="inline-flex min-h-10 items-center rounded-md border border-navy-200 px-3 text-sm font-semibold text-navy-900">Print / RMS sheet</Link>
                 {needsAction ? <span className="text-xs font-semibold text-amber-700">Needs action</span> : <span className="text-xs font-semibold text-green-700">Record complete</span>}
-                {canManage && cleanup.trainingSheets.some((item) => item.id === row.id) ? <TrainingRecordDeleteButton id={row.id} title={row.title} type="TRAINING_SHEET" detail="This unfinished Training Sheet has no attendance or evaluation results." onRemoved={() => { setRows((current) => current.filter((item) => item.id !== row.id)); void refreshCleanup(); }} /> : null}
+                {canManage && cleanup.trainingSheets.some((item) => item.id === row.id) ? <TrainingRecordDeleteButton id={row.id} title={row.title} type="TRAINING_SHEET" detail="Remove this unfinished sheet from the department training library." onRemoved={() => { setRows((current) => current.filter((item) => item.id !== row.id)); void refreshCleanup(); }} /> : null}
               </div>
             </article>;
           })}
