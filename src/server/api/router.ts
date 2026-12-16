@@ -187,7 +187,7 @@ export async function handleApi(req: Request, path: string[]) {
       return jsonOk(await memberApp.listMyAssignments(ctx));
     }
     if (method === "GET" && match(path, "app/work-queue")) {
-      return jsonOk(await workQueue.getWorkQueue(ctx));
+      return jsonOk(await workQueue.getWorkQueue(ctx, { trainingOfficerDashboard: q.view === "training_officer" }));
     }
     if (method === "GET" && match(path, "app/skill-mastery")) {
       return jsonOk(await memberApp.listMySkillMastery(ctx));

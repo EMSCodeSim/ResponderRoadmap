@@ -458,7 +458,7 @@ function roleCanSignLevel(role: Role, level: string) {
   return false;
 }
 
-export async function listSignOffQueue(ctx: AuthContext, filter: { view?: string; kind?: string } = {}) {
+export async function listSignOffQueue(ctx: AuthContext, filter: { view?: string; kind?: string; includeDashboardWaiting?: boolean } = {}) {
   assertPermission(ctx, "signoff.review");
   await assertApprovedEvaluator(ctx);
   const view = normalizeEvaluationView(filter.view);
@@ -666,6 +666,9 @@ export async function listSignOffQueue(ctx: AuthContext, filter: { view?: string
   return {
     view,
     items,
+    ...(filter.includeDashboardWaiting ? {
+      dashboardWaiting: mapped.filter((item) => !item.buckets.includes("needs_me") && (item.buckets.includes("waiting") || item.buckets.includes("follow_up"))),
+    } : {}),
     counts: {
       needsMe: counts.needs_me,
       waiting: counts.waiting,
