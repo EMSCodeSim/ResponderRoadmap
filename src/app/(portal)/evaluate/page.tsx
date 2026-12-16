@@ -10,7 +10,10 @@ import { TASKBOOK_ATTESTATION_TEXT } from "@/lib/taskbook-attestation";
 import { normalizeEvaluationView, type EvaluationWorkspaceView } from "@/lib/evaluation-routing";
 import { Badge, Button, Card, EmptyState, Field, Flash, Input, PageHeader, TextArea } from "@/components/ui";
 
+import { ASSIGNMENT_LETTER_GRADES, validateGrades, type AssignmentGrading, type GradeField, type GradeValues } from "@/lib/assignment-grading";
+
 type QueueItem = {
+  assignmentGrading?: AssignmentGrading | null;
   id: string;
   assignmentId: string;
   memberName: string;
@@ -55,7 +58,7 @@ type QueueItem = {
   signedByName?: string | null;
   numericScore?: number | null;
   history: Array<{ id: string; result: string; notes: string; signedAt: string; evaluatorName: string; approvalLevel: string }>;
-  attempts: Array<{ id: string; result: string; comments: string; signedAt: string; evaluatorName: string; repetitionIndex: number; numericScore: number | null; criticalFailures?: string[] }>;
+  attempts: Array<{ id: string; result: string; comments: string; signedAt: string; evaluatorName: string; repetitionIndex: number; numericScore: number | null; gradingValues?: GradeValues | null; criticalFailures?: string[] }>;
 };
 
 type SignOffQueueResponse = {
@@ -116,6 +119,7 @@ function EvaluateInner() {
   const [sameReviewerOverride, setSameReviewerOverride] = useState(false);
   const [groupRequirementId, setGroupRequirementId] = useState<string>("");
   const [overrideReason, setOverrideReason] = useState("");
+  const [gradingValues, setGradingValues] = useState<GradeValues>({});
   const [numericScore, setNumericScore] = useState("");
   const groupOptions = Array.from(new Map(queue.map((item) => [item.requirementTitle, item])).values());
   const activeQueue = groupRequirementId ? queue.filter((item) => item.requirementTitle === groupRequirementId) : queue;
@@ -165,6 +169,7 @@ function EvaluateInner() {
     setSameReviewerOverride(false);
     setOverrideReason("");
     setNumericScore("");
+    setGradingValues({});
     setRemediationSuggestion("");
     // Reset field controls when the selected submission changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -215,6 +220,10 @@ function EvaluateInner() {
         return;
       }
     }
+    if (selected.assignmentGrading && selected.reviewStage !== "SUPERVISOR" && result !== "NOT_EVALUATED") {
+      try { validateGrades(selected.assignmentGrading, gradingValues, result === "APPROVED"); }
+      catch (error) { setError(error instanceof Error ? error.message : "Invalid grade."); return; }
+    }
     const requestSignal = activeRequest.current?.signal;
     setBusy(true);
     setError(null);
@@ -227,6 +236,7 @@ function EvaluateInner() {
           notes: note,
           stepResults,
           criticalFailuresTriggered: critical,
+          gradingValues,
           numericScore: numericScore.trim() === "" ? null : Number(numericScore),
           attested: result === "APPROVED" ? attested : false,
           sameReviewerOverride: result === "APPROVED" ? sameReviewerOverride : false,
@@ -488,7 +498,22 @@ function EvaluateInner() {
                   </ul>
                 </div>
               ) : null}
-              {showActions ? (
+              {showActions && selected.assignmentGrading && selected.reviewStage !== "SUPERVISOR" ? (
+                <fieldset className="mt-5 space-y-3 rounded-md border border-navy-200 p-3">
+                  <legend className="px-1 font-semibold">{selected.assignmentGrading.name} grades</legend>
+                  {selected.assignmentGrading.fields.map((field) => <AssignmentGradeInput key={field.id} field={field} value={gradingValues[field.id] || ""} update={(value) => setGradingValues((previous) => ({ ...previous, [field.id]: value }))} />)}
+                </fieldset>
+              ) : null}
+              {selected.assignmentGrading && selected.attempts.some((attempt) => attempt.gradingValues) ? (
+                <details className="mt-3 rounded-md border border-navy-200 p-3">
+                  <summary className="cursor-pointer font-semibold">Recorded grades</summary>
+                  <ol className="mt-2 space-y-2">{selected.attempts.map((attempt) => attempt.gradingValues && Object.keys(attempt.gradingValues).length ? <li key={attempt.id} className="text-sm">
+                    <div>{attempt.evaluatorName} · {formatDateTime(attempt.signedAt)}</div>
+                    <ul>{selected.assignmentGrading?.fields.map((field) => attempt.gradingValues?.[field.id] ? <li key={field.id}>{field.label}: {attempt.gradingValues[field.id]}{field.type === "PERCENT" ? "%" : ""}</li> : null)}</ul>
+                  </li> : null)}</ol>
+                </details>
+              ) : null}
+              {showActions && !selected.assignmentGrading ? (
                 <details className="mt-5 rounded-md border border-navy-200 p-3">
                   <summary className="cursor-pointer text-sm font-semibold text-navy-900">Add an optional numeric score</summary>
                   <p className="mt-1 text-sm text-navy-600">Optional 0–100 score for retention and trend tracking. Pass/fail remains part of the evaluator decision.</p>
@@ -643,6 +668,18 @@ function EvaluateInner() {
       )}
     </div>
   );
+}
+
+function AssignmentGradeInput({ field, value, update }: { field: GradeField; value: string; update: (value: string) => void }) {
+  const options = field.type === "PASS_FAIL" ? ["PASS", "FAIL"] : field.type === "LETTER_GRADE" ? ASSIGNMENT_LETTER_GRADES : field.type === "CHECKBOX" ? ["YES", "NO"] : null;
+  const numeric = ["NUMBER", "PERCENT", "SCORE_1_10"].includes(field.type);
+  const className = "mt-1 block min-h-11 w-full rounded-md border border-navy-200 bg-white px-3";
+  return <label className="block text-sm font-semibold">
+    {field.label}{field.required ? " (required for approval)" : " (optional)"}{field.minimum !== undefined ? ` · Pass at ${field.minimum}%` : ""}
+    {options ? <select value={value} onChange={(event) => update(event.target.value)} className={className}>
+      <option value="">Select a result</option>{options.map((option) => <option key={option}>{option}</option>)}
+    </select> : <input value={value} onChange={(event) => update(event.target.value)} className={className} type={numeric ? "number" : "text"} min={field.type === "PERCENT" ? 0 : field.type === "SCORE_1_10" ? 1 : undefined} max={field.type === "PERCENT" ? 100 : field.type === "SCORE_1_10" ? 10 : undefined} step={field.type === "SCORE_1_10" ? 1 : "any"} maxLength={numeric ? undefined : 500} />}
+  </label>;
 }
 
 export default function EvaluatePage() {
