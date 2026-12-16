@@ -2,6 +2,8 @@ export type GradeField = { id: string; label: string; type: string; required: bo
 export type AssignmentGrading = { name: string; fields: GradeField[] };
 export type GradeValues = Record<string, string>;
 
+export const ASSIGNMENT_LETTER_GRADES = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F"];
+
 const fieldTypes = new Set(["TEXT", "NUMBER", "PERCENT", "PASS_FAIL", "LETTER_GRADE", "SCORE_1_10", "CHECKBOX"]);
 
 export function gradingSnapshot(name: string, dataJson: string): AssignmentGrading {
@@ -41,7 +43,7 @@ export function validateGrades(grading: AssignmentGrading, input: unknown, appro
       invalid ||= !Number.isFinite(score) || (field.type === "PERCENT" && (score < 0 || score > 100)) || (field.type === "SCORE_1_10" && (score < 1 || score > 10 || !Number.isInteger(score)));
     }
     if (field.type === "PASS_FAIL") invalid ||= !["PASS", "FAIL"].includes(value);
-    if (field.type === "LETTER_GRADE") invalid ||= !["A", "B", "C", "D", "F"].includes(value);
+    if (field.type === "LETTER_GRADE") invalid ||= !ASSIGNMENT_LETTER_GRADES.includes(value);
     if (field.type === "CHECKBOX") invalid ||= !["YES", "NO"].includes(value);
     if (invalid) throw new Error(`Enter a valid value for ${field.label}.`);
     if (approving && ((field.type === "PASS_FAIL" && value === "FAIL") || (field.type === "LETTER_GRADE" && value === "F") || (field.minimum !== undefined && Number(value) < field.minimum))) {

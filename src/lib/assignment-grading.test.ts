@@ -21,6 +21,7 @@ describe("Assignment grading", () => {
   });
   it("retains letter grades and rejects a failing letter only for approval", () => {
     const grading = withFields([{label:"Letter",type:"LETTER_GRADE",required:true}]);
+    expect(validateGrades(grading,{"field-0":"B+"},true)).toEqual({"field-0":"B+"});
     expect(() => validateGrades(grading,{"field-0":"F"},true)).toThrow("did not pass");
     expect(validateGrades(grading,{"field-0":"F"},false)).toEqual({"field-0":"F"});
   });

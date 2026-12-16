@@ -10,7 +10,7 @@ import { TASKBOOK_ATTESTATION_TEXT } from "@/lib/taskbook-attestation";
 import { normalizeEvaluationView, type EvaluationWorkspaceView } from "@/lib/evaluation-routing";
 import { Badge, Button, Card, EmptyState, Field, Flash, Input, PageHeader, TextArea } from "@/components/ui";
 
-import { validateGrades, type AssignmentGrading, type GradeField, type GradeValues } from "@/lib/assignment-grading";
+import { ASSIGNMENT_LETTER_GRADES, validateGrades, type AssignmentGrading, type GradeField, type GradeValues } from "@/lib/assignment-grading";
 
 type QueueItem = {
   assignmentGrading?: AssignmentGrading | null;
@@ -671,7 +671,7 @@ function EvaluateInner() {
 }
 
 function AssignmentGradeInput({ field, value, update }: { field: GradeField; value: string; update: (value: string) => void }) {
-  const options = field.type === "PASS_FAIL" ? ["PASS", "FAIL"] : field.type === "LETTER_GRADE" ? ["A", "B", "C", "D", "F"] : field.type === "CHECKBOX" ? ["YES", "NO"] : null;
+  const options = field.type === "PASS_FAIL" ? ["PASS", "FAIL"] : field.type === "LETTER_GRADE" ? ASSIGNMENT_LETTER_GRADES : field.type === "CHECKBOX" ? ["YES", "NO"] : null;
   const numeric = ["NUMBER", "PERCENT", "SCORE_1_10"].includes(field.type);
   const className = "mt-1 block min-h-11 w-full rounded-md border border-navy-200 bg-white px-3";
   return <label className="block text-sm font-semibold">
