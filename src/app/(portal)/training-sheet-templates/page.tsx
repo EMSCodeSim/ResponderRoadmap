@@ -3,11 +3,10 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
-import { getPrebuiltTrainingSystem, PREBUILT_TRAINING_SYSTEMS } from "@/lib/training-systems";
 import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select, TextArea } from "@/components/ui";
 
 type CustomField = { id: string; label: string; type: string; required: boolean; appliesTo?: "ROSTER" | "RESULT"; description?: string };
-type TrainingSystem = { id: string; kind: "GRADING" | "EMS_CE_LIST"; name: string; data: { gradingConfig?: Partial<GradingConfig>; customFields?: CustomField[]; ceGroups?: Array<{ name: string; categories: string[] }> } };
+type TrainingSystem = { id: string; standard?: boolean; kind: "GRADING" | "EMS_CE_LIST"; name: string; data: { gradingConfig?: Partial<GradingConfig>; customFields?: CustomField[]; ceGroups?: Array<{ name: string; categories: string[] }> } };
 type CEAllocation = { category: string; hours: number };
 type GradingConfig = { writtenTestEnabled: boolean; writtenTestPassPercent: number | null; ccfEnabled: boolean; ccfPassPercent: number | null; rmsEntryCategories: string[]; customTopicLabel: string; customClassTypeLabel: string; customTrainingCategoryLabel: string };
 const TEMPLATE_TOPICS = ["EMS", "FIRE", "HAZMAT", "DRIVER", "CPR", "OFFICER", "FACILITY", "OTHER"];
@@ -130,16 +129,6 @@ export default function TrainingSheetTemplatesPage() {
 
   function applyTrainingSystem(id: string) {
     setSelectedTrainingSystemId(id);
-    if (id.startsWith("prebuilt:")) {
-      const system = getPrebuiltTrainingSystem(id.slice("prebuilt:".length));
-      if (!system) return;
-      setForm((current) => ({
-        ...current,
-        gradingConfig: { ...current.gradingConfig, ...system.gradingConfig },
-        customFields: system.customFields.map((field) => ({ ...field, appliesTo: "RESULT" })),
-      }));
-      return;
-    }
     const system = trainingSystems.find((item) => item.id === id);
     if (!system) return;
     const grades = system.data.gradingConfig || {};
@@ -397,14 +386,14 @@ export default function TrainingSheetTemplatesPage() {
             ) : null}
             <section className="rounded-lg border border-navy-200 p-4">
               <h3 className="font-semibold">Training system</h3>
-              <p className="mt-1 text-xs text-navy-600">Choose a prebuilt or department-created grading system. Its grading rules are copied into this template and can still be adjusted below.</p>
+              <p className="mt-1 text-xs text-navy-600">Choose a standard or department-created grading system. Its grading rules are copied into this template and can still be adjusted below.</p>
               <Field label="Grading system"><Select value={selectedTrainingSystemId} onChange={(event) => applyTrainingSystem(event.target.value)}>
                 <option value="">Build custom scoring for this template</option>
-                <optgroup label="Prebuilt training systems">
-                  {PREBUILT_TRAINING_SYSTEMS.map((system) => <option key={system.id} value={`prebuilt:${system.id}`}>{system.name}</option>)}
+                <optgroup label="Standard grading systems">
+                  {trainingSystems.filter((system) => system.standard).map((system) => <option key={system.id} value={system.id}>{system.name}</option>)}
                 </optgroup>
-                {trainingSystems.length ? <optgroup label="Department custom systems">
-                  {trainingSystems.map((system) => <option key={system.id} value={system.id}>{system.name}</option>)}
+                {trainingSystems.some((system) => !system.standard) ? <optgroup label="Department custom systems">
+                  {trainingSystems.filter((system) => !system.standard).map((system) => <option key={system.id} value={system.id}>{system.name}</option>)}
                 </optgroup> : null}
               </Select></Field>
               <label className="mt-3 flex min-h-11 items-center gap-2 text-sm">

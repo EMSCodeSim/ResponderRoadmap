@@ -4,6 +4,7 @@ import { normalizeGuestRegistration, US_STATES, type RegistrationCustomField } f
 import { canViewClassRecord, classListScope } from "@/lib/class-access";
 import { EMS_CE_CATEGORIES } from "@/lib/ems-ce-categories";
 import { getPrebuiltTrainingSystem } from "@/lib/training-systems";
+import { resolveTrainingGradingComponent } from "@/server/services/training-sheet-components";
 import { trainingSheetNotesForExport } from "@/lib/training-sheet-report-details";
 import { HttpError, writeActivity, writeAudit } from "@/server/http";
 import { assertPermission, hasPermission, type AuthContext } from "@/server/permissions";
@@ -341,7 +342,7 @@ export async function createClass(
   const template = input.trainingSheetTemplateId ? await prisma.trainingSheetTemplate.findFirst({ where: { id: input.trainingSheetTemplateId, departmentId: ctx.departmentId, archived: false } }) : null;
   if (input.trainingSheetTemplateId && !template) throw new HttpError(404, "Training sheet template not found.");
   const [gradingComponent, ceComponent] = await Promise.all([
-    input.gradingComponentId ? prisma.trainingSheetComponentTemplate.findFirst({ where: { id: input.gradingComponentId, departmentId: ctx.departmentId, kind: "GRADING", archived: false } }) : null,
+    input.gradingComponentId ? resolveTrainingGradingComponent(ctx.departmentId, input.gradingComponentId) : null,
     input.ceComponentId ? prisma.trainingSheetComponentTemplate.findFirst({ where: { id: input.ceComponentId, departmentId: ctx.departmentId, kind: "EMS_CE_LIST", archived: false } }) : null,
   ]);
   if (input.gradingComponentId && !gradingComponent) throw new HttpError(404, "Saved training system not found.");
@@ -1087,9 +1088,7 @@ export async function updateClassEvaluationSetup(
     : null;
   if (templateId && !template) throw new HttpError(404, "Training Sheet template not found.");
   const gradingComponent = gradingComponentId
-    ? await prisma.trainingSheetComponentTemplate.findFirst({
-        where: { id: gradingComponentId, departmentId: ctx.departmentId, kind: "GRADING", archived: false },
-      })
+    ? await resolveTrainingGradingComponent(ctx.departmentId, gradingComponentId)
     : null;
   if (gradingComponentId && !gradingComponent) throw new HttpError(404, "Saved grading system not found.");
   const gradingComponentData = gradingComponent ? parseJsonObject(gradingComponent.dataJson) : {};
