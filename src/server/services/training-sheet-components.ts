@@ -1,11 +1,10 @@
 import { prisma } from "@/server/db";
 import { HttpError, writeAudit } from "@/server/http";
 import { assertPermission, type AuthContext } from "@/server/permissions";
-import { EMS_CE_CATEGORIES } from "@/lib/ems-ce-categories";
+import { standardGradingSystems, STANDARD_GRADING_PREFIX } from "@/lib/training-grading-starters";
 
 const KINDS = new Set(["GRADING", "EMS_CE_LIST"]);
 const FIELD_TYPES = new Set(["TEXT", "NUMBER", "PERCENT", "PASS_FAIL", "LETTER_GRADE", "SCORE_1_10", "CHECKBOX"]);
-const ceCategories = new Set(Object.keys(EMS_CE_CATEGORIES));
 
 function normalizeData(kind: string, value: unknown) {
   const source = value && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -75,7 +74,19 @@ export async function listTrainingSheetComponents(ctx: AuthContext, includeArchi
     where: { departmentId: ctx.departmentId, ...(includeArchived ? {} : { archived: false }) },
     orderBy: [{ kind: "asc" }, { name: "asc" }],
   });
-  return rows.map(view);
+  return [...rows.map(view), ...standardGradingSystems()];
+}
+
+/** Resolve only a built-in starter or an active grading system owned by the department. */
+export async function resolveTrainingGradingComponent(departmentId: string, id: string) {
+  if (id.startsWith(STANDARD_GRADING_PREFIX)) {
+    const preset = standardGradingSystems().find((preset) => preset.id === id);
+    return preset ? { id: preset.id, name: preset.name, dataJson: JSON.stringify(preset.data) } : null;
+  }
+  return prisma.trainingSheetComponentTemplate.findFirst({
+    where: { id, departmentId, kind: "GRADING", archived: false },
+    select: { id: true, name: true, dataJson: true },
+  });
 }
 
 export async function saveTrainingSheetComponent(ctx: AuthContext, input: Record<string, unknown>, id?: string) {

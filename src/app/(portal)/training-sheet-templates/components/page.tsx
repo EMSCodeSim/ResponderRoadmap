@@ -8,7 +8,7 @@ import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select } from "@/
 
 type GradeField = { id: string; label: string; type: string; required: boolean; appliesTo: "RESULT"; description?: string };
 type CEGroup = { id: string; name: string; categories: string[] };
-type ComponentRow = { id: string; kind: "GRADING" | "EMS_CE_LIST"; name: string; data: { ceGroups?: CEGroup[]; gradingConfig?: { writtenTestEnabled?: boolean; writtenTestPassPercent?: number | null; ccfEnabled?: boolean; ccfPassPercent?: number | null; rmsEntryCategories?: string[] }; customFields?: GradeField[]; ceCredits?: Array<{ category: string; hours: number }> }; revision: number; archived: boolean };
+type ComponentRow = { id: string; standard?: boolean; kind: "GRADING" | "EMS_CE_LIST"; name: string; data: { ceGroups?: CEGroup[]; gradingConfig?: { writtenTestEnabled?: boolean; writtenTestPassPercent?: number | null; ccfEnabled?: boolean; ccfPassPercent?: number | null; rmsEntryCategories?: string[] }; customFields?: GradeField[]; ceCredits?: Array<{ category: string; hours: number }> }; revision: number; archived: boolean };
 
 const blankGrades = { writtenTestEnabled: false, writtenTestPassPercent: null as number | null, ccfEnabled: false, ccfPassPercent: null as number | null, rmsEntryCategories: [] as string[] };
 export default function TrainingComponentsPage() {
@@ -83,7 +83,8 @@ export default function TrainingComponentsPage() {
     finally { setAiBusy(false); }
   }
 
-  const visible = rows.filter((row) => row.kind === kind);
+  const visible = rows.filter((row) => row.kind === kind && !row.standard);
+  const standards = rows.filter((row) => row.standard && row.kind === "GRADING");
   const addGrade = () => setCustomFields((items) => [...items, { id: `grade-${Date.now()}-${items.length}`, label: "", type: "PASS_FAIL", required: true, appliesTo: "RESULT" }]);
 
   function createCustomGradingSystem() {
@@ -97,7 +98,7 @@ export default function TrainingComponentsPage() {
   }
 
   return <div>
-    <PageHeader kicker="Training templates" title="Reusable training components" description="Build reusable Training Sheet components here: CE categories, training systems, and skill checklists. Add them to new Training Sheets or class packages." actions={<Link href="/training-sheet-templates" className="inline-flex min-h-11 items-center rounded-md border border-navy-300 bg-white px-4 py-2 text-sm font-semibold">Back to templates</Link>} />
+    <PageHeader kicker="Training templates" title="Reusable training components" description="Standard grading systems are available when you create training. Save a department copy here if you need different fields or scoring rules. Add them to new Training Sheets or class packages." actions={<Link href="/training-sheet-templates" className="inline-flex min-h-11 items-center rounded-md border border-navy-300 bg-white px-4 py-2 text-sm font-semibold">Back to templates</Link>} />
     <Flash message={error} tone="danger" /><Flash message={message} tone="current" />
     <div className="mb-5 grid gap-3 md:grid-cols-3">
       {([ ["GRADING", "Training systems", "Create and manage department scoring options"], ["EMS_CE_LIST", "CE category", "Create grouped categories that match your department RMS"] ] as const).map(([value, title, description]) => <button type="button" key={value} onClick={() => { reset(); setKind(value); }} className={`min-h-24 rounded-xl border p-4 text-left ${kind === value ? "border-fire bg-fire text-white" : "border-navy-200 bg-white"}`}><span className="block font-bold">{title}</span><span className={`mt-1 block text-sm ${kind === value ? "text-white/80" : "text-navy-600"}`}>{description}</span></button>)}
@@ -112,6 +113,16 @@ export default function TrainingComponentsPage() {
     {(kind === "EMS_CE_LIST" || showGradingBuilder) ? <Card className="mb-6 p-5">
       <h2 className="text-lg font-bold">{editingId ? "Edit saved component" : `Create ${kind === "GRADING" ? "training system" : "CE category set"}`}</h2>
       <form className="mt-4 space-y-4" onSubmit={(event) => void save(event)}>
+        {kind === "GRADING" && !editingId && standards.length ? <Field label="Start from a standard grading system (optional)">
+          <Select value="" onChange={(event) => {
+            const preset = standards.find(({ id }) => id === event.target.value);
+            if (!preset) return;
+            if ((name || customFields.length || gradingConfig.writtenTestEnabled || gradingConfig.ccfEnabled) && !window.confirm("Replace this unsaved grading draft? Saved systems will not change.")) return;
+            setName(preset.name.replace(/ \(standard\)$/, "") + " — department copy");
+            setGradingConfig({ ...blankGrades, ...preset.data.gradingConfig });
+            setCustomFields(preset.data.customFields || []);
+          }}><option value="">Choose a starter to copy</option>{standards.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}</Select>
+        </Field> : null}
         <Field label="Name"><Input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder={kind === "GRADING" ? "e.g. EMT Scenario Grading" : "e.g. Monthly EMS Refresher"} /></Field>
         {kind === "GRADING" ? <>
           <section className="rounded-lg border border-navy-200 p-4">
