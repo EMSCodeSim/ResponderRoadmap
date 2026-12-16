@@ -1,3 +1,5 @@
+import { gradingSnapshot } from "@/lib/assignment-grading";
+import { resolveTrainingGradingComponent } from "@/server/services/training-sheet-components";
 import { HttpError } from "@/server/http";
 import type { AuthContext } from "@/server/permissions";
 import * as taskbooks from "@/server/services/taskbooks";
@@ -24,11 +26,21 @@ export type TrainingTaskInput = {
   supervisorId?: string | null;
   supervisorApprovalRequired?: boolean;
   notes?: string;
+  gradingComponentId?: string | null;
 };
 
 export async function createTrainingTask(ctx: AuthContext, input: TrainingTaskInput) {
   if (ctx.role !== "TRAINING_OFFICER" && ctx.role !== "DEPARTMENT_ADMINISTRATOR") {
     throw new HttpError(403, "Only Training Officers and Department Administrators can assign department training.");
+  }
+
+  let gradingSnapshotJson: string | undefined;
+  if (input.gradingComponentId) {
+    if (typeof input.gradingComponentId !== "string") throw new HttpError(400, "Select a valid grading system.");
+    const component = await resolveTrainingGradingComponent(ctx.departmentId, input.gradingComponentId);
+    if (!component) throw new HttpError(400, "Grading system is unavailable for this department.");
+    try { gradingSnapshotJson = JSON.stringify(gradingSnapshot(component.name, component.dataJson)); }
+    catch (error) { throw new HttpError(400, error instanceof Error ? error.message : "Invalid grading system."); }
   }
 
   const title = String(input.title || "").trim();
@@ -132,7 +144,7 @@ export async function createTrainingTask(ctx: AuthContext, input: TrainingTaskIn
       evaluatorId: input.evaluatorId || null,
       supervisorId: input.supervisorId || null,
       notes: String(input.notes || "").trim(),
-    });
+    }, gradingSnapshotJson);
     return {
       ...result,
       taskBookId: book.id,

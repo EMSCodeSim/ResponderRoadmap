@@ -1,3 +1,4 @@
+import { readAssignmentGrading, validateGrades, type GradeValues } from "@/lib/assignment-grading";
 import { prisma } from "@/server/db";
 import { writeActivity, writeAudit, HttpError, parseMetadata } from "@/server/http";
 import { assertPermission, canOpenAssignmentRecord, type AuthContext } from "@/server/permissions";
@@ -221,6 +222,7 @@ export async function createAssignments(
     notes?: string;
     assignedDate?: string | null;
   },
+  gradingSnapshotJson?: string,
 ) {
   if (ctx.role === "MEMBER") {
     throw new HttpError(403, "Members cannot assign Task Books.");
@@ -396,6 +398,7 @@ export async function createAssignments(
         evaluatorId: input.evaluatorId || null,
         supervisorId: input.supervisorId || null,
         notes: input.notes?.trim() || "",
+        gradingSnapshotJson,
         status: "NOT_STARTED",
       },
     });
@@ -628,6 +631,7 @@ export async function listSignOffQueue(ctx: AuthContext, filter: { view?: string
       signedAt: latestSigned?.signedAt ?? latestAttempt?.signedAt ?? item.completedAt,
       signedByName: latestSigned?.evaluator.name ?? latestAttempt?.evaluator.name ?? null,
       numericScore: latestAttempt?.numericScore ?? null,
+      assignmentGrading: readAssignmentGrading(item.assignment.gradingSnapshotJson),
       dueDate: null as string | null,
       history: item.signOffs.map((sign) => ({
         id: sign.id,
@@ -647,6 +651,7 @@ export async function listSignOffQueue(ctx: AuthContext, filter: { view?: string
         stepResults: JSON.parse(attempt.stepResultsJson || "[]"),
         criticalFailures: JSON.parse(attempt.criticalFailuresJson || "[]"),
         numericScore: attempt.numericScore,
+        gradingValues: attempt.gradingValuesJson ? JSON.parse(attempt.gradingValuesJson) : null,
       })),
     };
   });
@@ -687,6 +692,7 @@ export async function reviewSignOff(
     stepResults?: Array<{ id: string; rating: string }>;
     criticalFailuresTriggered?: string[];
     numericScore?: number | null;
+    gradingValues?: unknown;
     approvalLevel?: string;
     sameReviewerOverride?: boolean;
     overrideReason?: string;
@@ -763,6 +769,12 @@ export async function reviewSignOff(
         : "Only the assigned or authorized evaluator for this stage can record the approval. Follow-up is not an approval stage.",
     );
   }
+  let gradingValues: GradeValues | undefined;
+  const grading = readAssignmentGrading(completion.assignment.gradingSnapshotJson);
+  if (grading && logicalStage !== "SUPERVISOR" && verdict.result !== "NOT_EVALUATED") {
+    try { gradingValues = validateGrades(grading, input.gradingValues, verdict.passed); }
+    catch (error) { throw new HttpError(400, error instanceof Error ? error.message : "Invalid grade."); }
+  }
   const sameReviewerConflict = reviewerSeparationConflict({
     signOffs: completion.signOffs,
     reviewerId: ctx.userId,
@@ -818,6 +830,7 @@ export async function reviewSignOff(
         criticalFailuresJson: JSON.stringify(input.criticalFailuresTriggered ?? []),
         comments: recordedNotes,
         numericScore: input.numericScore ?? null,
+        gradingValuesJson: gradingValues ? JSON.stringify(gradingValues) : undefined,
       },
     });
 
@@ -1253,6 +1266,7 @@ export async function getAssignmentDetail(ctx: AuthContext, assignmentId: string
                 repetitionIndex: attempt.repetitionIndex,
                 stepResults: JSON.parse(attempt.stepResultsJson || "[]"),
                 criticalFailures: JSON.parse(attempt.criticalFailuresJson || "[]"),
+                gradingValues: attempt.gradingValuesJson ? JSON.parse(attempt.gradingValuesJson) : null,
               })),
             }
           : null,
@@ -1358,6 +1372,7 @@ export async function getAssignmentDetail(ctx: AuthContext, assignmentId: string
 
   return {
     ...toRow(assignment),
+    assignmentGrading: readAssignmentGrading(assignment.gradingSnapshotJson),
     description: assignment.version.template.description,
     intendedPosition: assignment.version.template.intendedPosition,
     progressDetail: progress,

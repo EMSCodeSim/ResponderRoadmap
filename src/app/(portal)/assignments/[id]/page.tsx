@@ -9,6 +9,8 @@ import { assignmentStatusLabel } from "@/lib/progress";
 import { requirementStateLabel } from "@/lib/taskbook";
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, ProgressBar, TextArea, assignmentTone } from "@/components/ui";
 
+import type { AssignmentGrading, GradeValues } from "@/lib/assignment-grading";
+
 type Completion = {
   status: string;
   memberNotes: string;
@@ -27,12 +29,14 @@ type Completion = {
     id: string;
     result: string;
     comments: string;
+    gradingValues?: GradeValues | null;
     signedAt: string;
     evaluatorName: string;
   }>;
 };
 
 type AssignmentRecord = {
+  assignmentGrading?: AssignmentGrading | null;
   id: string;
   memberId: string;
   memberName: string;
@@ -143,7 +147,7 @@ export default function AssignmentRecordPage() {
     <PageHeader
       kicker={data.assignmentKind === "TRAINING_TASK" ? "Assignment record" : "Task Book record"}
       title={data.taskBookTitle}
-      description={`${data.memberName} · Version ${data.version}`}
+      description={`${data.memberName} · Version ${data.version}${data.assignmentGrading ? ` · Grading: ${data.assignmentGrading.name}` : ""}`}
       actions={<>
         <Link href={`/members/${data.memberId}?tab=task-books`}><Button variant="secondary">Member profile</Button></Link>
         {data.pendingApproval > 0 ? <Link href="/evaluate"><Button variant="secondary">Review queue</Button></Link> : null}
@@ -193,7 +197,7 @@ export default function AssignmentRecordPage() {
                 <div className="grid gap-2 sm:grid-cols-2"><p><span className="font-semibold">Submitted:</span> {formatDateTime(completion.submittedAt)}</p><p><span className="font-semibold">Finalized:</span> {formatDateTime(completion.completedAt)}</p></div>
                 {completion.memberNotes ? <p className="mt-2"><span className="font-semibold">Member notes:</span> {completion.memberNotes}</p> : null}
                 {completion.signOffs.length ? <div className="mt-3"><p className="text-xs font-bold uppercase text-navy-500">Approval history</p><ul className="mt-1 space-y-1">{completion.signOffs.map((sign) => <li key={sign.id}>{sign.evaluatorName} · {human(sign.approvalLevel)} · {human(sign.result)} · {formatDateTime(sign.signedAt)}{sign.notes ? ` — ${sign.notes}` : ""}</li>)}</ul></div> : null}
-                {completion.attempts.length ? <div className="mt-3"><p className="text-xs font-bold uppercase text-navy-500">Evaluation attempts</p><ul className="mt-1 space-y-1">{completion.attempts.map((attempt) => <li key={attempt.id}>{attempt.evaluatorName} · {human(attempt.result)} · {formatDateTime(attempt.signedAt)}{attempt.comments ? ` — ${attempt.comments}` : ""}</li>)}</ul></div> : null}
+                {completion.attempts.length ? <div className="mt-3"><p className="text-xs font-bold uppercase text-navy-500">Evaluation attempts</p><ul className="mt-1 space-y-1">{completion.attempts.map((attempt) => <li key={attempt.id}>{attempt.evaluatorName} · {human(attempt.result)} · {formatDateTime(attempt.signedAt)}{attempt.comments ? ` — ${attempt.comments}` : ""}{attempt.gradingValues && data.assignmentGrading ? <ul className="ml-3">{data.assignmentGrading.fields.map((field) => attempt.gradingValues?.[field.id] ? <li key={field.id}>{field.label}: {attempt.gradingValues[field.id]}{field.type === "PERCENT" ? "%" : ""}</li> : null)}</ul> : null}</li>)}</ul></div> : null}
               </div> : null}
             </article>;
           })}

@@ -31,6 +31,8 @@ type AiDraft = {
 
 export default function CreateAssignmentPage() {
   const router = useRouter();
+  const [gradeOptions, setGradeOptions] = useState<Array<{ id: string; name: string; kind: string }>>([]);
+  const [gradingStatus, setGradingStatus] = useState<"loading" | "ready" | "error">("loading");
   const [members, setMembers] = useState<Member[]>([]);
   const [role, setRole] = useState<string | null>(null);
   const [mode, setMode] = useState<"manual" | "ai">("manual");
@@ -61,6 +63,7 @@ export default function CreateAssignmentPage() {
     supervisorId: "",
     supervisorApprovalRequired: false,
     notes: "",
+    gradingComponentId: "",
   });
 
   useEffect(() => {
@@ -80,6 +83,13 @@ export default function CreateAssignmentPage() {
   const stations = useMemo(() => [...new Set(members.map((m) => m.station).filter(Boolean))] as string[], [members]);
   const shifts = useMemo(() => [...new Set(members.map((m) => m.shift).filter(Boolean))] as string[], [members]);
   const canAssign = role === "TRAINING_OFFICER" || role === "DEPARTMENT_ADMINISTRATOR";
+
+  useEffect(() => {
+    if (!canAssign) return;
+    api<typeof gradeOptions>("training-sheet-components")
+      .then((rows) => { setGradeOptions(rows.filter((row) => row.kind === "GRADING")); setGradingStatus("ready"); })
+      .catch(() => setGradingStatus("error"));
+  }, [canAssign]);
 
   function toggleMember(id: string) {
     setForm((current) => ({
@@ -154,6 +164,7 @@ export default function CreateAssignmentPage() {
           supervisorId: form.supervisorId || null,
           supervisorApprovalRequired: form.supervisorApprovalRequired,
           notes: form.notes,
+          gradingComponentId: form.gradingComponentId || null,
         }),
       });
       setMessage(`Assigned “${result.title}” to ${result.created} member${result.created === 1 ? "" : "s"}.`);
@@ -283,6 +294,13 @@ export default function CreateAssignmentPage() {
             <p className="mt-2 text-sm text-navy-600">Review the title and recipients, then create the assignment. Nothing is sent until you select Assign Training.</p>
             <div className="mt-4 grid gap-4">
               <div className="rounded-md bg-navy-50 p-3 text-sm"><strong>{form.title.trim() || "Untitled assignment"}</strong><p className="mt-1 text-navy-600">{targetMode === "ALL" ? `Entire department · ${members.length} active members` : targetMode === "GROUP" ? [form.rank, form.station, form.shift].filter(Boolean).join(" · ") || "Choose a group above" : `${form.membershipIds.length} selected member${form.membershipIds.length === 1 ? "" : "s"}`}</p></div>
+              <Field label="Grading system" hint="Optional. The evaluator records these grades for each checklist item or repetition; ordinary approval still applies.">
+                <Select aria-label="Grading system" value={form.gradingComponentId} onChange={(event) => setForm({ ...form, gradingComponentId: event.target.value })} disabled={gradingStatus !== "ready"}>
+                  <option value="">No grading system (standard evaluation)</option>
+                  {gradeOptions.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+                </Select>
+                {gradingStatus !== "ready" ? <p className="mt-1 text-xs text-navy-600" role={gradingStatus === "error" ? "alert" : "status"}>{gradingStatus === "error" ? "Grading systems couldn’t load. Refresh to try again." : "Loading grading systems…"}</p> : null}
+              </Field>
               <details className="rounded-md border border-navy-200 p-4"><summary className="cursor-pointer text-sm font-semibold text-navy-900">Evaluator and approval options</summary>
               <div className="mt-4 grid gap-4">
               <Field label="Evaluator" hint="Optional">
