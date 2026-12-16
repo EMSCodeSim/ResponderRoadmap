@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/dates";
 import { trainingSheetInputToIso, trainingSheetLocalInputValue } from "@/lib/training-sheet-local-time";
 import { documentationInputBlockers, needsCorrectionNote, trainingSheetApprovalBlockers, type CloseoutDraft } from "@/lib/training-sheet-approval";
 import { EMS_CE_CATEGORIES } from "@/lib/ems-ce-categories";
+import { elapsedTrainingHours, trainingCeOptions, type TrainingCeComponent } from "@/lib/training-sheet-app-fields";
 import { blsAtlasPreparationCsv, downloadBlsCsv } from "@/lib/bls-atlas-export";
 import { ClassRegistrationControls } from "@/components/class-registration-controls";
 import { CustomRosterField, type CustomRosterFieldDefinition } from "@/components/custom-roster-field";
@@ -60,6 +61,7 @@ type ClassDetail = {
   gradingConfig: { writtenTestEnabled?: boolean; writtenTestPassPercent?: number | null; ccfEnabled?: boolean; ccfPassPercent?: number | null; rmsEntryCategories?: string[] };
   templateName?: string;
   templateRevision?: number | null;
+  departmentRequiredFields?: string[];
   customFields: CustomField[];
   id: string;
   title: string;
@@ -130,10 +132,9 @@ function SectionReport({ title, sections, roster }: { title: string; sections: C
 
 type TrainingFormFields = { station: string; shift: string; apparatus: string; method: string; evaluation: string; dayNight: string; objectives: string; instructors: string; resources: string; isoStandards: string; narrative: string };
 const blankTrainingForm: TrainingFormFields = { station: "", shift: "", apparatus: "", method: "", evaluation: "", dayNight: "", objectives: "", instructors: "", resources: "", isoStandards: "", narrative: "" };
-const trainingFormLabels: Record<keyof TrainingFormFields, string> = { station: "Station", shift: "Shift", apparatus: "Apparatus used", method: "Training method", evaluation: "Evaluation method", dayNight: "Day / Night", objectives: "Objectives", instructors: "Instructors", resources: "Resources / links", isoStandards: "ISO standards", narrative: "Narrative" };
 const trainingFormStart = "[TRAINING SHEET DETAILS]";
 const trainingFormEnd = "[END TRAINING SHEET DETAILS]";
-function parseTrainingForm(notes: string): { fields: TrainingFormFields; legacy: string } {
+function parseTrainingForm(notes: string): { fields: TrainingFormFields; legacy: string; structured?: boolean } {
   const start = notes.indexOf(trainingFormStart);
   const end = notes.indexOf(trainingFormEnd, start + trainingFormStart.length);
   if (start < 0 || end < 0) return { fields: { ...blankTrainingForm, narrative: notes }, legacy: "" };
@@ -145,7 +146,7 @@ function parseTrainingForm(notes: string): { fields: TrainingFormFields; legacy:
     for (const key of Object.keys(fields) as Array<keyof TrainingFormFields>) {
       if (typeof values[key] === "string") fields[key] = values[key] as string;
     }
-    return { fields, legacy: [notes.slice(0, start), notes.slice(end + trainingFormEnd.length)].filter(Boolean).join("\n").trim() };
+    return { fields, structured: true, legacy: [notes.slice(0, start), notes.slice(end + trainingFormEnd.length)].filter(Boolean).join("\n").trim() };
   } catch {
     return { fields: { ...blankTrainingForm, narrative: notes }, legacy: "" };
   }
@@ -153,6 +154,8 @@ function parseTrainingForm(notes: string): { fields: TrainingFormFields; legacy:
 function serializeTrainingForm(fields: TrainingFormFields, legacy: string) {
   return [legacy.trim(), trainingFormStart, JSON.stringify(fields, null, 2), trainingFormEnd].filter(Boolean).join("\n");
 }
+
+type CloseoutTemplate = { id: string; name: string; trainingCategory: string; requiredFields: string[]; ceCredits: Array<{ category: string; hours: number }> };
 
 export default function ClassDetailPage() {
   const params = useParams<{ id: string }>();
@@ -172,8 +175,12 @@ export default function ClassDetailPage() {
   const [availableProctors, setAvailableProctors] = useState<Array<{ userId: string; name: string }>>([]);
   const [trainingForm, setTrainingForm] = useState<TrainingFormFields>({ ...blankTrainingForm });
   const [legacyTrainingNotes, setLegacyTrainingNotes] = useState("");
-  const [docLocation, setDocLocation] = useState("");
-  const [docHours, setDocHours] = useState("");
+  const [legacyStructured, setLegacyStructured] = useState(false);
+  const [closeoutTemplates, setCloseoutTemplates] = useState<CloseoutTemplate[]>([]);
+  const [closeoutTemplateId, setCloseoutTemplateId] = useState("");
+  const [closeoutCeSets, setCloseoutCeSets] = useState<ReturnType<typeof trainingCeOptions>>([]);
+  const [closeoutCeSetId, setCloseoutCeSetId] = useState("");
+  const [closeoutOptionsError, setCloseoutOptionsError] = useState(false);
   const [docCeCredits, setDocCeCredits] = useState<Record<string, number>>({});
   const [availableMembers, setAvailableMembers] = useState<Array<{ id: string; name: string; rank: string | null }>>([]);
   const [addMemberIds, setAddMemberIds] = useState<string[]>([]);
@@ -197,10 +204,23 @@ export default function ClassDetailPage() {
   const [assignMemberIds, setAssignMemberIds] = useState<string[]>([]);
   const [assignMessage, setAssignMessage] = useState("");
 
+  const selectedCloseoutTemplate = closeoutTemplates.find((template) => template.id === closeoutTemplateId);
+  const documentationCategory = selectedCloseoutTemplate?.trainingCategory ?? detail?.trainingCategory;
+  const documentationSheet = detail && selectedCloseoutTemplate ? {
+    ...detail,
+    trainingCategory: selectedCloseoutTemplate.trainingCategory,
+    requiredFields: [...new Set([...(detail.departmentRequiredFields ?? detail.requiredFields ?? []), ...(selectedCloseoutTemplate.requiredFields ?? [])])],
+  } : detail;
+  const selectedCeSet = closeoutCeSets.find((item) => item.id === closeoutCeSetId);
+  const closeoutCategories = [...new Set([
+    ...Object.keys(docCeCredits),
+    ...(selectedCeSet?.categories ?? selectedCloseoutTemplate?.ceCredits?.map(({ category }) => category)
+      ?? (documentationCategory === "EMS" ? Object.keys(EMS_CE_CATEGORIES) : [])),
+  ])];
+  const computedHours = elapsedTrainingHours(docStart, docEnd);
   const documentationDraft: CloseoutDraft = {
-    start: docStart, end: docEnd, location: docLocation,
-    station: trainingForm.station, shift: trainingForm.shift, hours: docHours,
-    objectives: trainingForm.objectives, narrative: trainingForm.narrative,
+    start: docStart, end: docEnd, location: trainingForm.station,
+    station: trainingForm.station, shift: trainingForm.shift, hours: computedHours == null ? "" : String(computedHours),
     notes: [legacyTrainingNotes, trainingForm.objectives, trainingForm.narrative].join(" "),
     ceHours: Object.values(docCeCredits),
   };
@@ -388,13 +408,19 @@ export default function ClassDetailPage() {
     setDocStart(dateTimeLocal(detail.startsAt));
     setDocEnd(dateTimeLocal(detail.endsAt));
     const parsed = parseTrainingForm(detail.notes);
-    setTrainingForm({ ...parsed.fields, station: detail.station || parsed.fields.station, shift: detail.shift || parsed.fields.shift });
+    setTrainingForm({ ...parsed.fields, station: detail.station || parsed.fields.station || detail.location, shift: detail.shift || parsed.fields.shift });
     setLegacyTrainingNotes(parsed.legacy);
+    setLegacyStructured(Boolean(parsed.structured));
     setDocumentationError(null);
     setError(null);
     setCloseoutProctor("");
-    setDocLocation(detail.location);
-    setDocHours(detail.creditHours > 0 ? String(detail.creditHours) : "");
+    setCloseoutTemplateId("");
+    setCloseoutCeSetId("");
+    setCloseoutOptionsError(false);
+    void Promise.allSettled([
+      api<CloseoutTemplate[]>("training-sheet-templates").then(setCloseoutTemplates),
+      api<TrainingCeComponent[]>("training-sheet-components").then((items) => setCloseoutCeSets(trainingCeOptions(items))),
+    ]).then((results) => setCloseoutOptionsError(results.some((result) => result.status === "rejected")));
     setDocCeCredits(Object.fromEntries((detail.ceCredits || []).map((item) => [item.category, item.hours])));
     setCloseOpen(true);
   }
@@ -415,9 +441,9 @@ export default function ClassDetailPage() {
   }
 
   async function saveDocumentation(approve = false) {
-    if (!detail || busy) return;
+    if (!detail || !documentationSheet || busy) return;
     const blockers = approve
-      ? trainingSheetApprovalBlockers(detail, documentationDraft)
+      ? trainingSheetApprovalBlockers(documentationSheet, documentationDraft)
       : documentationInputBlockers(documentationDraft);
     const startsAt = trainingSheetInputToIso(docStart);
     if (blockers.length || !startsAt) return;
@@ -430,11 +456,13 @@ export default function ClassDetailPage() {
         body: JSON.stringify({
           startsAt,
           endsAt: trainingSheetInputToIso(docEnd),
-          notes: serializeTrainingForm(trainingForm, legacyTrainingNotes),
-          location: docLocation,
+          notes: legacyStructured ? serializeTrainingForm(trainingForm, legacyTrainingNotes) : trainingForm.narrative.trim(),
+          location: trainingForm.station,
           station: trainingForm.station,
           shift: trainingForm.shift,
-          creditHours: docHours ? Number(docHours) : 0,
+          creditHours: computedHours ?? undefined,
+          trainingCategory: documentationCategory,
+          trainingSheetTemplateId: closeoutTemplateId || undefined,
           ceCredits: Object.entries(docCeCredits).filter(([, hours]) => hours > 0).map(([category, hours]) => ({ category, hours })),
         }),
       });
@@ -479,7 +507,7 @@ export default function ClassDetailPage() {
   const requiredSkills = detail.sections.flatMap((section) => section.skills).filter((skill) => skill.required);
   const pendingEvaluations = detail.roster.filter((member) => member.attendance === "PRESENT").reduce((count, member) =>
     count + requiredSkills.filter((skill) => !member.results.some((result) => result.requirementId === skill.id && result.result !== "NOT_EVALUATED")).length, 0);
-  const draftApprovalBlockers = closeOpen ? trainingSheetApprovalBlockers(detail, documentationDraft) : [];
+  const draftApprovalBlockers = closeOpen && documentationSheet ? trainingSheetApprovalBlockers(documentationSheet, documentationDraft) : [];
   const draftSaveBlockers = closeOpen ? documentationInputBlockers(documentationDraft) : [];
   const savedApprovalBlockers = detail.status === "COMPLETE" && detail.rmsStatus === "NOT_READY" ? trainingSheetApprovalBlockers(detail) : [];
   const nextAction = detail.rmsStatus === "RMS_ENTERED" ? "done" : detail.rmsStatus === "AWAITING_ENTRY" ? "rms" :
@@ -711,8 +739,7 @@ export default function ClassDetailPage() {
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Actual start time"><Input type="datetime-local" required value={docStart} onChange={(event) => setDocStart(event.target.value)} /></Field>
           <Field label="Actual end time" required><Input type="datetime-local" aria-required="true" value={docEnd} onChange={(event) => setDocEnd(event.target.value)} /></Field>
-          <Field label="Location"><Input value={docLocation} onChange={(event) => setDocLocation(event.target.value)} /></Field>
-          <Field label="Credit hours (optional if times provided)"><Input type="number" min="0" max="24" step="0.25" value={docHours} onChange={(event) => setDocHours(event.target.value)} /></Field>
+          <p className="font-semibold sm:col-span-2">Training hours: {computedHours == null ? "Set start and end times" : computedHours.toFixed(2)}</p>
         </div>
         {detail.proctors.length === 0 ? <div className="mt-4 rounded-md border border-navy-200 p-3">
           <Field label="Instructor or proctor" required hint={availableProctors.length ? "Select an approved instructor or proctor, then assign them to the sheet." : "No approved proctors are available here. Ask your training officer to review instructor access."}>
@@ -723,15 +750,37 @@ export default function ClassDetailPage() {
           </Field>
           <Button variant="secondary" className="mt-2" disabled={busy || !closeoutProctor} onClick={assignCloseoutProctor}>Assign instructor or proctor</Button>
         </div> : <p className="mt-3 text-sm text-navy-600"><strong>Instructor / proctor:</strong> {detail.proctors.map(({ name }) => name).join(", ")}</p>}
-        {(detail.trainingCategory === "EMS" || Object.keys(docCeCredits).length > 0) ? <section className="mt-4 rounded-lg border border-navy-200 p-4"><h3 className="font-bold">Continuing education credit categories</h3><p className="mt-1 text-sm text-navy-600">Confirm the credit earned in each category. Categories saved on the Training Sheet template are available for every training category.</p><div className="mt-3 grid gap-3 sm:grid-cols-2">{(detail.trainingCategory === "EMS" ? Object.keys(EMS_CE_CATEGORIES) : Object.keys(docCeCredits)).map((category) => <Field key={category} label={category}><Input type="number" min="0" max="24" step="0.25" value={docCeCredits[category] ?? ""} placeholder="0" onChange={(event) => { const hours = event.target.value === "" ? 0 : Number(event.target.value); setDocCeCredits((current) => ({ ...current, [category]: Number.isFinite(hours) && hours >= 0 ? hours : 0 })); }} /></Field>)}</div><p className="mt-3 font-semibold">Total CE credit: {Object.values(docCeCredits).reduce((sum, hours) => sum + hours, 0).toFixed(2)} hours</p></section> : null}
-        <section className="mt-4 space-y-3 rounded-lg border border-navy-200 p-4">
-          <h3 className="font-bold">Department Training Sheet information</h3>
-          <p className="text-sm text-navy-600">Complete these fields after class. They are preserved in the training narrative and RMS export; department-specific choices can be entered as text.</p>
+        <section className="mt-4 space-y-3">
+          {closeoutOptionsError ? <p role="status" className="text-sm text-warn">Some saved choices could not load. The current sheet settings are still available.</p> : null}
+          <Field label="Training category"><Select value={closeoutTemplateId} onChange={(event) => { setCloseoutTemplateId(event.target.value); setCloseoutCeSetId(""); }}>
+            <option value="">Keep current: {detail.templateName || detail.trainingCategory.replaceAll("_", " ")}</option>
+            {closeoutTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+          </Select></Field>
+          {closeoutCeSets.length ? <Field label="CE category set"><Select value={closeoutCeSetId} onChange={(event) => setCloseoutCeSetId(event.target.value)}>
+            <option value="">Use the sheet’s categories</option>
+            {closeoutCeSets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </Select></Field> : null}
           <div className="grid gap-3 sm:grid-cols-2">
-            {(["station", "shift", "apparatus", "method", "evaluation", "dayNight", "instructors", "resources", "isoStandards"] as const).map((key) => <Field key={key} label={trainingFormLabels[key]}><Input value={trainingForm[key]} onChange={(event) => setTrainingForm((current) => ({ ...current, [key]: event.target.value }))} placeholder={key === "station" ? "181, 182, 183, 184" : key === "shift" ? "A, B, C" : key === "method" ? "Lecture, Skills, Online, Drill" : key === "evaluation" ? "Written, Manipulative, None" : key === "dayNight" ? "Day, Night" : ""} /></Field>)}
+            <Field label="Station / facility"><Input value={trainingForm.station} onChange={(event) => setTrainingForm((current) => ({ ...current, station: event.target.value }))} placeholder="Station 181" /></Field>
+            <Field label="Shift / platoon"><Select value={trainingForm.shift} onChange={(event) => setTrainingForm((current) => ({ ...current, shift: event.target.value }))}>
+              {[...new Set(["", "A", "B", "C", "DAY", "NIGHT", trainingForm.shift])].map((shift) => <option key={shift} value={shift}>{shift || "Not selected"}</option>)}
+            </Select></Field>
           </div>
-          <Field label="Training objectives (EMS: four objectives on Franktown form)"><TextArea rows={4} value={trainingForm.objectives} onChange={(event) => setTrainingForm((current) => ({ ...current, objectives: event.target.value }))} /></Field>
-          <Field label="Training narrative and RMS codes"><TextArea rows={5} value={trainingForm.narrative} onChange={(event) => setTrainingForm((current) => ({ ...current, narrative: event.target.value }))} /></Field>
+          <Field label="Short class description / objectives" required={documentationSheet?.requiredFields?.includes("DESCRIPTION")}>
+            <TextArea rows={4} value={trainingForm.narrative} onChange={(event) => setTrainingForm((current) => ({ ...current, narrative: event.target.value }))} placeholder="Briefly describe what was taught and practiced" />
+          </Field>
+          {legacyStructured ? <p className="text-xs text-navy-500">Additional details from an older sheet are kept in its record.</p> : null}
+          {closeoutCategories.length ? <div className="space-y-3 rounded-lg border border-navy-200 p-4">
+            <h3 className="font-bold">Assign CE hours by category</h3>
+            <p className="text-sm text-navy-600">Use 0.25-hour increments. Total credit cannot exceed the rounded training hours.</p>
+            <div className="grid gap-3 sm:grid-cols-2">{closeoutCategories.map((category) => <Field key={category} label={`${category} hours`}>
+              <Input type="number" min="0" max="24" step="0.25" value={docCeCredits[category] || ""} onChange={(event) => {
+                const value = Number(event.target.value);
+                setDocCeCredits((current) => ({ ...current, [category]: Number.isFinite(value) && value >= 0 ? value : 0 }));
+              }} />
+            </Field>)}</div>
+            <p className="font-semibold">Total CE credit: {documentationDraft.ceHours.reduce((sum, value) => sum + value, 0).toFixed(2)} hours</p>
+          </div> : null}
         </section>
         <div className="mt-4 rounded-md border border-navy-200 p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2"><strong>Class roster ({detail.roster.length})</strong><span>Attendance confirmed: {detail.roster.filter((item) => item.attendance !== "REGISTERED").length}/{detail.roster.length}</span></div>

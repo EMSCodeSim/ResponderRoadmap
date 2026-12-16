@@ -26,7 +26,7 @@ const readySheet = {
 };
 const draft: CloseoutDraft = {
   start: "2026-12-02T11:30", end: "2026-12-02T12:30", location: "Training tower", station: "181", shift: "A",
-  hours: "", objectives: "Objectives", narrative: "Narrative", notes: "Training summary.", ceHours: [1],
+  hours: "", notes: "Training summary.", ceHours: [1],
 };
 const codes = (...args: Parameters<typeof trainingSheetApprovalBlockers>) => trainingSheetApprovalBlockers(...args).map((entry) => entry.code);
 
@@ -39,10 +39,11 @@ describe("Training Sheet approval readiness", () => {
     expect(codes(readySheet, unfinished)).toEqual(["END_TIME", "LOCATION", "STATION", "SHIFT", "DESCRIPTION", "HOURS"]);
   });
 
-  it("shows date, duration and EMS narrative blockers separately", () => {
+  it("checks date and duration and uses a single required description for EMS", () => {
     const sheet = { ...readySheet, trainingCategory: "EMS" };
-    expect(codes(sheet, { ...draft, end: "2026-12-02T10:30", hours: "-1", ceHours: [14, 12], objectives: "", narrative: "" }))
-      .toEqual(expect.arrayContaining(["END_ORDER", "HOURS_RANGE", "CE_HOURS", "EMS_OBJECTIVES", "EMS_NARRATIVE"]));
+    expect(codes(sheet, { ...draft, end: "2026-12-02T10:30", hours: "-1", ceHours: [14, 12], notes: "" }))
+      .toEqual(expect.arrayContaining(["END_ORDER", "HOURS_RANGE", "CE_HOURS", "DESCRIPTION"]));
+    expect(codes(sheet, { ...draft, ceHours: [0.2, 1] })).toEqual(expect.arrayContaining(["CE_INCREMENT", "CE_DURATION"]));
     expect(codes(sheet, { ...draft, start: "2026-02-30T11:52" })).toContain("DATE");
   });
 

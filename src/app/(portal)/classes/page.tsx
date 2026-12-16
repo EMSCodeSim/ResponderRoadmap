@@ -7,7 +7,7 @@ import { bundledFireOpsCatalog, loadFireOpsCatalog, getFireOpsDrill } from "@/li
 import { Badge, Button, EmptyState, Field, Flash, Input, Modal, PageHeader, Select, TextArea } from "@/components/ui";
 import { formatDate } from "@/lib/dates";
 import { trainingSheetInputToIso, trainingSheetLocalInputValue } from "@/lib/training-sheet-local-time";
-import { EMS_CE_CATEGORIES, emsCreditSummary } from "@/lib/ems-ce-categories";
+import { roundTrainingHours } from "@/lib/training-sheet-app-fields";
 import { TrainingRecordDeleteButton, useTrainingCleanup } from "@/components/training-library-actions";
 
 type ClassRow = {
@@ -33,10 +33,8 @@ type SignedRequirement = { id: string; title: string; completion?: { status: str
 type SourceDetail = { sections: Array<{ title: string; requirements: SignedRequirement[] }> };
 type SourceAssignment = { id: string; templateId: string; memberName: string; progress: number; status: string; complete: number; totalRequired: number; pendingApproval: number }; 
 type CEAllocation = { category: string; hours: number };
-type GradingConfig = { writtenTestEnabled: boolean; writtenTestPassPercent: number | null; ccfEnabled: boolean; ccfPassPercent: number | null };
-type TrainingSheetTemplate = { id: string; name: string; defaultTitle: string; classType: string; trainingCategory: string; topic: string; creditHours: number; checklistVersionId: string | null; location: string; notes: string; selfRegistration: boolean; proctorUserIds: string[]; ceCredits: CEAllocation[]; gradingConfig: GradingConfig; };
-type CEGroup = { id: string; name: string; categories: string[] };
-type TrainingComponent = { id: string; kind: "GRADING" | "EMS_CE_LIST"; name: string; data: { ceGroups?: CEGroup[]; ceCredits?: CEAllocation[] } };
+type TrainingSheetTemplate = { id: string; name: string; defaultTitle: string; classType: string; trainingCategory: string; topic: string; creditHours: number; checklistVersionId: string | null; location: string; notes: string; selfRegistration: boolean; proctorUserIds: string[]; ceCredits: CEAllocation[]; };
+type TrainingComponent = { id: string; kind: "GRADING" | "EMS_CE_LIST"; name: string };
 
 type Setup = {
   canCreate?: boolean;
@@ -53,12 +51,10 @@ const emptyForm = {
   trainingCategory: "COMPANY",
   creditHours: "",
   startsAt: "",
-  endsAt: "",
   location: "",
   notes: "",
   membershipIds: [] as string[],
   selfRegistration: false,
-  proctorUserIds: [] as string[],
 };
 
 export default function ClassesPage() {
@@ -84,6 +80,7 @@ export default function ClassesPage() {
   const [sort, setSort] = useState("newest");
   const [sheetFilter, setSheetFilter] = useState("all");
   const [setup, setSetup] = useState<Setup | null>(null);
+  const [currentUserId, setCurrentUserId] = useState("");
   const [templates, setTemplates] = useState<TrainingSheetTemplate[]>([]);
   const [templatesLoading, setTemplatesLoading] = useState(false);
   const [templateLoadError, setTemplateLoadError] = useState("");
@@ -91,16 +88,8 @@ export default function ClassesPage() {
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [selectedGradingComponentId, setSelectedGradingComponentId] = useState("");
   const [selectedCeComponentId, setSelectedCeComponentId] = useState("");
-  const [selectedCeGroupName, setSelectedCeGroupName] = useState("");
-  const [componentCeCredits, setComponentCeCredits] = useState<Record<string, number>>({});
   const [showAdvancedSetup, setShowAdvancedSetup] = useState(false);
-  const [showRosterSetup, setShowRosterSetup] = useState(false);
-  const [showChecklistSetup, setShowChecklistSetup] = useState(false);
   const [templateCategory, setTemplateCategory] = useState("");
-  const [emsCeMode, setEmsCeMode] = useState(false);
-  const [emsCredits, setEmsCredits] = useState<Record<string, number>>({});
-  const [fireCeMode, setFireCeMode] = useState(false);
-  const [fireCredits, setFireCredits] = useState<Record<string, number>>({});
   const [form, setForm] = useState(emptyForm);
   const [fireOpsId, setFireOpsId] = useState("");
   const [fireOpsCatalog, setFireOpsCatalog] = useState(bundledFireOpsCatalog);
@@ -144,6 +133,7 @@ export default function ClassesPage() {
   useEffect(() => {
     void load();
     api<Setup>("classes/setup").then(setSetup).catch(() => setSetup(null));
+    api<{ userId: string }>("auth/me").then((session) => setCurrentUserId(session.userId)).catch(() => setCurrentUserId(""));
     void refreshTemplates();
     api<TrainingComponent[]>("training-sheet-components").then(setComponents).catch(() => setComponents([]));
     if (new URLSearchParams(window.location.search).get("status") === "complete") setSheetFilter("complete");
@@ -200,25 +190,7 @@ export default function ClassesPage() {
     templateOpened.current = true;
     quickAddOpened.current = true;
     openTraining(false);
-    setSelectedTemplateId(id);
-    setShowChecklistSetup(true);
-    setTemplateCategory(template.topic || "OTHER");
-    setEmsCeMode(template.topic === "EMS" && (template.ceCredits || []).length > 0);
-    setEmsCredits(template.topic === "EMS" ? Object.fromEntries((template.ceCredits || []).map((item) => [item.category, item.hours])) : {});
-    setFireCeMode(template.topic !== "EMS" && (template.ceCredits || []).length > 0);
-    setFireCredits(template.topic !== "EMS" ? Object.fromEntries((template.ceCredits || []).map((item) => [item.category, item.hours])) : {});
-    setForm({
-      ...emptyForm,
-      title: template.defaultTitle || template.name,
-      classType: template.classType,
-      trainingCategory: template.trainingCategory,
-      creditHours: template.creditHours ? String(template.creditHours) : "",
-      checklistVersionId: template.checklistVersionId || "",
-      location: template.location,
-      notes: template.notes,
-      selfRegistration: template.selfRegistration,
-      proctorUserIds: template.proctorUserIds,
-    });
+    applyTemplate(id, false);
   }, [setup, templates]);
 
   useEffect(() => {
@@ -243,47 +215,64 @@ export default function ClassesPage() {
     setError(null);
   }
 
-  function toggle(key: "membershipIds" | "proctorUserIds", id: string) {
-    const values = form[key];
-    setForm({ ...form, [key]: values.includes(id) ? values.filter((item) => item !== id) : [...values, id] });
+  function toggleMember(id: string) {
+    setForm((current) => ({
+      ...current,
+      membershipIds: current.membershipIds.includes(id) ? current.membershipIds.filter((item) => item !== id) : [...current.membershipIds, id],
+    }));
   }
+
+  const checklistChoices = useMemo(() => {
+    const unique = new Map<string, string>();
+    for (const template of templates) {
+      if (template.checklistVersionId && !unique.has(template.checklistVersionId) && setup?.checklists.some((item) => item.id === template.checklistVersionId)) {
+        unique.set(template.checklistVersionId, template.name);
+      }
+    }
+    return Array.from(unique, ([id, title]) => ({ id, title }));
+  }, [templates, setup]);
 
   async function create(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !setup) return;
     setBusy(true);
     setCreateError(null);
     try {
-      if (form.classType === "CPR" && !form.checklistVersionId && !emsCeMode) {
-        throw new Error("Select the department's published CPR skills checklist before creating this class.");
-      }
-      const emsTotal = Object.values(emsCredits).reduce((sum, hours) => sum + hours, 0);
-      const fireTotal = Object.values(fireCredits).reduce((sum, hours) => sum + hours, 0);
-      if (emsCeMode && emsTotal > 24) throw new Error("EMS credits cannot exceed 24 hours per training sheet.");
-      if (fireCeMode && fireTotal > 24) throw new Error("CE allocations cannot exceed 24 hours per Training Sheet.");
-      if (selectedCeComponentId && componentCeTotal > 24) throw new Error("CE credits cannot exceed 24 hours per training sheet.");
-      const ceCredits = selectedCeComponentId
-        ? Object.entries(componentCeCredits).filter(([, hours]) => hours > 0).map(([category, hours]) => ({ category: `${selectedCeGroupName} — ${category}`.slice(0, 80), hours }))
-        : emsCeMode
-        ? Object.entries(emsCredits).filter(([, hours]) => hours > 0).map(([category, hours]) => ({ category, hours }))
-        : fireCeMode
-          ? Object.entries(fireCredits).filter(([, hours]) => hours > 0).map(([category, hours]) => ({ category, hours }))
-          : undefined;
-      const payload = selectedCeComponentId
-        ? { ...form, creditHours: componentCeTotal, ceCredits, notes: [Object.entries(componentCeCredits).filter(([, hours]) => hours > 0).map(([category, hours]) => `${selectedCeGroupName} — ${category}: ${hours} hr`).join(" · "), form.notes.trim()].filter(Boolean).join("\n\n") }
-        : emsCeMode
-        ? { ...form, classType: "EMS", trainingCategory: "EMS", creditHours: emsTotal, ceCredits,
-            notes: [emsCreditSummary(emsCredits), form.notes.trim()].filter(Boolean).join("\n\n") }
-        : fireCeMode
-          ? { ...form, creditHours: fireTotal || Number(form.creditHours || 0), ceCredits,
-              notes: [Object.entries(fireCredits).filter(([, hours]) => hours > 0).map(([category, hours]) => `${category}: ${hours} hr`).join(" · "), form.notes.trim()].filter(Boolean).join("\n\n") }
-          : form;
       const startsAt = trainingSheetInputToIso(form.startsAt);
-      const endsAt = form.endsAt ? trainingSheetInputToIso(form.endsAt) : undefined;
-      if (!startsAt || endsAt === null) throw new Error("Enter a valid local start time and end time.");
-      if (endsAt && endsAt < startsAt) throw new Error("End time cannot be before the start.");
-      const stations = stationChecklistIds.map((id, index) => ({ checklistVersionId: id, title: setup?.checklists.find((item) => item.id === id)?.title || `Station ${index + 1}`, proctorUserId: stationProctors[id] || form.proctorUserIds[0] || "" }));
-      const created = await api<{ id: string }>(quickMode ? "classes/quick-draft" : "classes", { method: "POST", body: JSON.stringify({ ...payload, startsAt, endsAt, stations, ceCredits, trainingSheetTemplateId: selectedTemplateId || undefined, gradingComponentId: selectedGradingComponentId || undefined, ceComponentId: selectedCeComponentId || undefined }) });
+      if (!startsAt) throw new Error("Enter a valid training date and start time.");
+      if (!quickMode && !form.selfRegistration && form.membershipIds.length === 0) {
+        throw new Error("Choose roster members or enable QR self-registration.");
+      }
+      const enteredHours = Number(form.creditHours || 0);
+      if (!Number.isFinite(enteredHours) || enteredHours < 0 || enteredHours > 24) {
+        throw new Error("Training hours must be between 0 and 24.");
+      }
+      const template = templates.find((item) => item.id === selectedTemplateId);
+      const approvedIds = new Set(setup.proctors.map((person) => person.userId));
+      const templateProctors = (template?.proctorUserIds || []).filter((id) => approvedIds.has(id));
+      const proctorUserIds = templateProctors.length ? templateProctors
+        : !quickMode && approvedIds.has(currentUserId) ? [currentUserId] : [];
+      if (!quickMode && !proctorUserIds.length) {
+        throw new Error("Choose a template with an approved proctor, or ask your training officer to review your proctor access.");
+      }
+      const stations = stationChecklistIds.map((id) => ({
+        checklistVersionId: id,
+        title: checklistChoices.find((item) => item.id === id)?.title || "",
+        proctorUserId: stationProctors[id] || "",
+      }));
+      if (stations.some((station) => !station.title || !approvedIds.has(station.proctorUserId))) {
+        throw new Error("Choose an approved proctor for each selected skill station.");
+      }
+      const created = await api<{ id: string }>(quickMode ? "classes/quick-draft" : "classes", {
+        method: "POST",
+        body: JSON.stringify({
+          ...form, startsAt, creditHours: roundTrainingHours(enteredHours),
+          proctorUserIds, stations,
+          trainingSheetTemplateId: selectedTemplateId || undefined,
+          gradingComponentId: selectedGradingComponentId || undefined,
+          ceComponentId: selectedCeComponentId || undefined,
+        }),
+      });
       window.location.href = `/classes/${created.id}`;
     } catch (err) {
       setCreateError(err instanceof Error && err.message ? err.message : "Unable to create the Training Sheet. Please try again.");
@@ -293,76 +282,41 @@ export default function ClassesPage() {
 
   function openTraining(quick = false) {
     if (!setup?.canCreate) return;
-    const currentUser = setup?.proctors.find((item) => item.role === "TRAINING_OFFICER" || item.role === "DEPARTMENT_ADMINISTRATOR" || item.role === "INSTRUCTOR" || item.role === "EVALUATOR");
     setQuickMode(quick);
     setShowQuickSetup(false);
     setCreateError(null);
-    setEmsCeMode(false);
-    setEmsCredits({});
-    setFireCeMode(false);
-    setFireCredits({});
     setSelectedTemplateId("");
     setSelectedGradingComponentId("");
     setSelectedCeComponentId("");
-    setSelectedCeGroupName("");
-    setComponentCeCredits({});
     setStationChecklistIds([]);
     setStationProctors({});
     setShowAdvancedSetup(false);
-    setShowRosterSetup(false);
-    setShowChecklistSetup(false);
     setTemplateCategory("");
-    setForm({ ...emptyForm, startsAt: trainingSheetLocalInputValue(new Date()), selfRegistration: !quick, proctorUserIds: !quick && currentUser ? [currentUser.userId] : [] });
+    setForm({ ...emptyForm, startsAt: trainingSheetLocalInputValue(new Date()), selfRegistration: !quick });
     setOpen(true);
     if (!quick) void refreshTemplates();
   }
 
-  function applyTemplate(id: string) {
+  function applyTemplate(id: string, quick = quickMode) {
+    const template = templates.find((item) => item.id === id);
     setSelectedTemplateId(id);
     setSelectedGradingComponentId("");
     setSelectedCeComponentId("");
-    setSelectedCeGroupName("");
-    setComponentCeCredits({});
-    const template = templates.find((item) => item.id === id);
-    if (!template) return;
-    setTemplateCategory(template.topic || "OTHER");
-    const allocations = template.ceCredits || [];
-    const isEmsTemplate = template.topic === "EMS";
-    setEmsCeMode(isEmsTemplate && allocations.length > 0);
-    setEmsCredits(isEmsTemplate ? Object.fromEntries(allocations.map((item) => [item.category, item.hours])) : {});
-    setFireCeMode(template.topic !== "EMS" && allocations.length > 0);
-    setFireCredits(template.topic !== "EMS" ? Object.fromEntries(allocations.map((item) => [item.category, item.hours])) : {});
-    setForm((current) => ({ ...current, title: template.defaultTitle || template.name, classType: template.classType, trainingCategory: template.trainingCategory, creditHours: template.creditHours ? String(template.creditHours) : "", checklistVersionId: template.checklistVersionId || "", location: template.location, notes: template.notes, selfRegistration: quickMode ? current.selfRegistration : template.selfRegistration, proctorUserIds: template.proctorUserIds }));
+    setStationChecklistIds([]);
+    setStationProctors({});
+    setForm((current) => ({
+      ...current,
+      title: template ? ((template.ceCredits || []).length ? "" : template.defaultTitle) : current.title,
+      classType: template?.classType || "GENERAL",
+      trainingCategory: template?.trainingCategory || "COMPANY",
+      creditHours: template?.creditHours ? String(template.creditHours) : "",
+      checklistVersionId: template?.checklistVersionId || "",
+      location: template?.location || "",
+      notes: template?.notes || "",
+      selfRegistration: quick ? current.selfRegistration : template?.selfRegistration ?? true,
+    }));
   }
 
-  function applyCeComponent(id: string, groupName?: string) {
-    setSelectedCeComponentId(id);
-    setFireCeMode(false);
-    setFireCredits({});
-    setEmsCeMode(false);
-    setEmsCredits({});
-    const component = components.find((item) => item.id === id && item.kind === "EMS_CE_LIST");
-    if (!component) {
-      setSelectedCeGroupName("");
-      setComponentCeCredits({});
-      return;
-    }
-    const groups = component.data.ceGroups || (component.data.ceCredits?.length ? [{ id: "legacy-ems", name: "EMS", categories: component.data.ceCredits.map((item) => item.category) }] : []);
-    const group = groups.find((item) => item.name === groupName) || groups[0];
-    if (!group) {
-      setSelectedCeGroupName("");
-      setComponentCeCredits({});
-      return;
-    }
-    setSelectedCeGroupName(group.name);
-    setComponentCeCredits(Object.fromEntries(group.categories.map((category) => [category, 0])));
-  }
-
-  function applyCeGroup(groupName: string) {
-    applyCeComponent(selectedCeComponentId, groupName);
-  }
-
-  const componentCeTotal = Object.values(componentCeCredits).reduce((sum, hours) => sum + hours, 0);
   const visibleRows = useMemo(() => rows.filter((row) => {
     const matchesSearch = [row.title, row.location, row.trainingCategory, row.classType].some((value) => value.toLowerCase().includes(search.trim().toLowerCase()));
     const matchesStatus = sheetFilter === "all" || (sheetFilter === "approved" && Boolean(row.instructorApprovedAt)) || (sheetFilter === "complete" && row.status === "COMPLETE") || (sheetFilter === "pending" && row.status !== "COMPLETE") || (sheetFilter === "rms-entered" && row.rmsStatus === "RMS_ENTERED") || (sheetFilter === "rms-needed" && row.rmsStatus !== "RMS_ENTERED" && row.status !== "CANCELLED");
@@ -503,152 +457,76 @@ export default function ClassesPage() {
           </div>
           {quickMode ? <button type="button" className="w-full rounded-lg border border-navy-200 p-3 text-left text-sm font-semibold" aria-expanded={showQuickSetup} aria-controls="training-create-setup" onClick={() => setShowQuickSetup((value) => !value)}>{showQuickSetup ? "Hide optional setup" : "Add details now (optional)"}</button> : null}
           <div id="training-create-setup" hidden={quickMode && !showQuickSetup} className="space-y-5">
-          {fireCeMode ? <section aria-label="Continuing education credit categories" className="space-y-3 rounded-lg border border-navy-200 p-4">
-            <h3 className="text-lg font-bold">Continuing education credit categories</h3>
-            <p className="text-sm text-navy-600">Assign hours to the categories saved in this template. Total CE hours update automatically.</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {Object.entries(fireCredits).map(([category, hours]) => <Field key={category} label={category}>
-                <Input aria-label={`${category} credit hours`} type="number" min="0" max="24" step="0.25" value={hours || ""} placeholder="0" onChange={(event) => {
-                  const value = event.target.value === "" ? 0 : Number(event.target.value);
-                  setFireCredits((current) => ({ ...current, [category]: Number.isFinite(value) && value >= 0 ? value : 0 }));
-                }} />
-              </Field>)}
-            </div>
-            <div className="font-bold">Total CE credit: {Object.values(fireCredits).reduce((sum, hours) => sum + hours, 0).toFixed(2)} hours</div>
-          </section> : null}
-          {showAdvancedSetup ? <label className="flex min-h-12 items-center gap-3 rounded-lg border border-navy-200 p-3 font-semibold">
-            <input type="checkbox" checked={emsCeMode} onChange={(event) => {
-              setEmsCeMode(event.target.checked);
-              if (event.target.checked) setForm((current) => ({ ...current, classType: "EMS", trainingCategory: "EMS", selfRegistration: quickMode ? current.selfRegistration : true }));
-            }} />
-            EMS Continuing Education Training Sheet
-          </label> : null}
-          {emsCeMode ? <section aria-label="EMS continuing education credits" className="space-y-3 rounded-lg border border-navy-200 p-4">
-            <h3 className="text-lg font-bold">EMS credit categories</h3>
-            <p className="text-sm text-navy-600">Assign hours to one or more topics. Only nonzero categories appear on the saved sheet. Credit hours total automatically.</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {Object.keys(EMS_CE_CATEGORIES).map((category) => <Field key={category} label={category}>
-                <Input aria-label={`${category} credit hours`} type="number" min="0" max="24" step="0.25" value={emsCredits[category] ?? ""} placeholder="0" onChange={(event) => {
-                  const value = event.target.value === "" ? 0 : Number(event.target.value);
-                  setEmsCredits((current) => ({ ...current, [category]: Number.isFinite(value) && value >= 0 ? value : 0 }));
-                }} />
-              </Field>)}
-            </div>
-            <div className="font-bold">Total EMS CE credit: {Object.values(emsCredits).reduce((sum, hours) => sum + hours, 0).toFixed(2)} hours</div>
-          </section> : null}
-          <section className="rounded-lg border border-navy-200 p-4 space-y-3">
-            <h3 className="font-bold">Start from a training template (optional)</h3>
-            <p className="text-sm text-navy-600">Templates you save in the Training Sheet Library appear here. Leave the topic set to all topics to see every template.</p>
+          <section className="space-y-3 rounded-lg border border-navy-200 p-4">
+            <h3 className="font-bold">Start blank or choose a department template</h3>
             {templateLoadError ? <p role="alert" className="text-sm text-warn">{templateLoadError} <button type="button" className="font-semibold underline" onClick={() => void refreshTemplates()}>Try again</button></p> : null}
-            <Field label="Topic"><Select value={templateCategory} onChange={(event) => {
-              const topic = event.target.value;
-              const category = ({ EMS: "EMS", FIRE: "COMPANY", HAZMAT: "HAZMAT", DRIVER: "DRIVER", CPR: "EMS", OFFICER: "OFFICER", FACILITY: "FACILITY", OTHER: "OTHER" } as Record<string, string>)[topic] || "COMPANY";
-              setTemplateCategory(topic); setSelectedTemplateId(""); setSelectedGradingComponentId(""); setSelectedCeComponentId(""); setSelectedCeGroupName(""); setComponentCeCredits({});
-              setForm((current) => ({ ...current, trainingCategory: category, checklistVersionId: "" }));
-              setEmsCeMode(false); setEmsCredits({}); setFireCeMode(false); setFireCredits({});
-            }}>
-              <option value="">All topics</option>
-              <option value="EMS">EMS</option><option value="FIRE">Fire</option><option value="HAZMAT">HazMat</option><option value="DRIVER">Driver Operator</option><option value="CPR">CPR</option><option value="OFFICER">Officer</option><option value="FACILITY">Facility</option><option value="OTHER">Other</option>
-            </Select></Field>
-            <Field label="Department training template"><Select value={selectedTemplateId} onChange={(event) => applyTemplate(event.target.value)}><option value="">{templatesLoading ? "Loading templates…" : "Blank sheet"}</option>{templates.filter((item) => (!templateCategory || (item.topic || "OTHER") === templateCategory) || item.id === selectedTemplateId).sort((a, b) => a.name.localeCompare(b.name)).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.topic || "Other"}</option>)}</Select></Field>
-            {!templatesLoading && !templateLoadError && templates.length === 0 ? <p className="text-sm text-navy-600">No active templates yet. Create and save one in the <Link href="/training-sheet-templates" className="font-semibold text-fire underline">Training Sheet Library</Link>, then reopen this list.</p> : null}
-            <p className="text-xs text-navy-600">A class package can prefill the complete setup. You can add students now or let them scan the QR code after creation.</p>
-          </section>
-          <section className="rounded-lg border border-navy-200 p-4 space-y-3">
-            <h3 className="font-semibold">Add reusable components (optional)</h3>
-            <p className="text-xs text-navy-600">Choose a saved training system or CE category set for this sheet. Published skill checklists can be selected in the checklist section. These selections are copied into the new training record.</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Training system"><Select value={selectedGradingComponentId} onChange={(event) => setSelectedGradingComponentId(event.target.value)}><option value="">Use class package or sheet settings</option>{components.filter((item) => item.kind === "GRADING").map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>
-              <Field label="CE category set"><Select value={selectedCeComponentId} onChange={(event) => applyCeComponent(event.target.value)}><option value="">No saved CE categories</option>{components.filter((item) => item.kind === "EMS_CE_LIST").map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>
+            <div className="grid gap-3 md:grid-cols-2">
+              <Field label="Topic"><Select value={templateCategory} onChange={(event) => setTemplateCategory(event.target.value)}>
+                <option value="">All categories</option>
+                <option value="EMS">EMS</option><option value="CPR">CPR</option><option value="FIRE">Fire</option><option value="HAZMAT">HazMat</option><option value="DRIVER">Driver Operator</option><option value="FACILITY">Facility</option><option value="OFFICER">Officer</option><option value="OTHER">Other</option>
+              </Select></Field>
+              <Field label="Department training template"><Select value={selectedTemplateId} onChange={(event) => applyTemplate(event.target.value)}>
+                <option value="">{templatesLoading ? "Loading templates…" : "Blank Training Sheet"}</option>
+                {templates.filter((item) => !templateCategory || item.topic === templateCategory || item.id === selectedTemplateId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </Select></Field>
             </div>
-            {selectedCeComponentId ? (() => {
-              const selectedSet = components.find((item) => item.id === selectedCeComponentId && item.kind === "EMS_CE_LIST");
-              const groups = selectedSet?.data.ceGroups || (selectedSet?.data.ceCredits?.length ? [{ id: "legacy-ems", name: "EMS", categories: selectedSet.data.ceCredits.map((item) => item.category) }] : []);
-              return <div className="mt-3 space-y-3 rounded-lg border border-navy-200 p-3"><Field label="CE group"><Select value={selectedCeGroupName} onChange={(event) => applyCeGroup(event.target.value)}>{groups.map((group) => <option key={group.id} value={group.name}>{group.name}</option>)}</Select></Field><p className="text-sm text-navy-600">Enter CE hours for the categories that apply. Group and category names are saved with the class record for RMS entry.</p><div className="grid gap-3 sm:grid-cols-2">{Object.entries(componentCeCredits).map(([category, hours]) => <Field key={category} label={category}><Input type="number" min="0" max="24" step="0.25" value={hours || ""} placeholder="0" onChange={(event) => setComponentCeCredits((current) => ({ ...current, [category]: event.target.value ? Number(event.target.value) : 0 }))} /></Field>)}</div><p className="font-semibold">Total CE: {componentCeTotal.toFixed(2)} hours</p></div>;
-            })() : null}
           </section>
-          <button type="button" className="w-full rounded-lg border border-navy-200 p-3 text-left text-sm font-semibold" onClick={() => setShowAdvancedSetup((value) => !value)}>{showAdvancedSetup ? "− Hide" : "+ Show"} advanced setup (codes, hours, proctors and objectives)</button>
-          {setup?.requiredFields?.length ? <div className="rounded-lg border border-info/30 bg-info/5 p-4 text-sm"><span className="font-semibold">RMS-ready record:</span> department-required RMS fields are validated when the instructor finishes the training sheet, not before teaching.</div> : null}
           <div className="grid gap-4 md:grid-cols-2">
-            {showAdvancedSetup ? <Field label="Class type">
-              <Select value={form.classType} onChange={(e) => setForm({ ...form, classType: e.target.value })}>
-                <option value="GENERAL">General skills class</option>
-                <option value="FIRE_ACADEMY">Fire academy testing</option>
-                <option value="CPR">CPR class</option>
-                <option value="EMS">EMS skills testing</option>
-              </Select>
-            </Field> : null}
-            {showAdvancedSetup ? <Field label="Training-hours category">
-              <Select value={form.trainingCategory} onChange={(e) => setForm({ ...form, trainingCategory: e.target.value })}>
-                <option value="COMPANY">Company training</option>
-                <option value="FACILITY">Facility training</option>
-                <option value="HAZMAT">HazMat</option>
-                <option value="DRIVER">Driver / apparatus</option>
-                <option value="OFFICER">Officer development</option>
-                <option value="EMS">EMS</option>
-                <option value="OTHER">Other</option>
-              </Select>
-            </Field> : null}
-            {showAdvancedSetup ? <Field label="Credit hours" hint="Leave blank to use the time between Starts and Ends.">
-              <Input type="number" min="0" max="24" step="0.25" value={selectedCeComponentId ? String(componentCeTotal) : emsCeMode ? String(Object.values(emsCredits).reduce((sum, hours) => sum + hours, 0)) : form.creditHours} disabled={Boolean(selectedCeComponentId) || emsCeMode} onChange={(e) => setForm({ ...form, creditHours: e.target.value })} placeholder="2.0" />
-            </Field> : null}
-            {(showChecklistSetup || Boolean(form.checklistVersionId)) ? <Field label="Skills checklist" hint="Optional. Leave blank for attendance-only training such as company drills or classroom training.">
-              <Select value={form.checklistVersionId} onChange={(e) => setForm({ ...form, checklistVersionId: e.target.value })}>
-                <option value="">No checklist — attendance/training record only</option>
-                {setup?.checklists.map((item) => <option key={item.id} value={item.id}>{item.title} v{item.version} · {item.skillCount} skills</option>)}
-              </Select>
-            </Field> : null}
-            <Field label="Location"><Input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Station, classroom, or training site" /></Field>
-            {showAdvancedSetup ? <Field label="Ends (finish after teaching)"><Input type="datetime-local" value={form.endsAt} onChange={(e) => setForm({ ...form, endsAt: e.target.value })} /></Field> : null}
+            <Field label="Training category"><Select value={form.trainingCategory} onChange={(event) => setForm({ ...form, trainingCategory: event.target.value })}>
+              <option value="COMPANY">Fire / Company</option><option value="EMS">EMS</option><option value="HAZMAT">HazMat</option>
+              <option value="DRIVER">Driver Operator</option><option value="FACILITY">Facility</option><option value="OFFICER">Officer</option><option value="OTHER">Other / Rescue</option>
+            </Select></Field>
+            <Field label="Skills checklist (optional)"><Select value={form.checklistVersionId} onChange={(event) => setForm({ ...form, checklistVersionId: event.target.value })}>
+              <option value="">Attendance only</option>
+              {checklistChoices.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+              {form.checklistVersionId && !checklistChoices.some((item) => item.id === form.checklistVersionId) ? <option value={form.checklistVersionId} disabled>Selected checklist is no longer available</option> : null}
+            </Select></Field>
+            <Field label="Station / facility (optional)"><Input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Station 181" /></Field>
           </div>
-          {showAdvancedSetup ? <Field label="Optional preparation notes" hint="Use this for topic, objectives, drill description, or information that would normally appear on the paper training sheet.">
-            <TextArea rows={4} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Topic, objectives, skills covered, instructor notes…" />
-          </Field> : null}
-          <label className="flex min-h-11 items-center gap-3 rounded-lg border border-navy-200 p-3 text-sm font-semibold"><input type="checkbox" checked={showChecklistSetup} onChange={(event) => setShowChecklistSetup(event.target.checked)} /> Add a skills checklist now (optional)</label>
-          <label className="flex min-h-11 items-center gap-3 rounded-lg border border-navy-200 p-3 text-sm font-semibold"><input type="checkbox" checked={showRosterSetup} onChange={(event) => setShowRosterSetup(event.target.checked)} /> Select department members now (optional)</label>
-          {showRosterSetup ? <h3 className="font-bold">Add participants</h3> : null}
-          <label className="flex min-h-12 items-center gap-3 rounded-lg border border-fire/30 bg-fire-soft p-4 text-sm font-semibold">
-            <input type="checkbox" checked={form.selfRegistration} onChange={(event) => setForm({ ...form, selfRegistration: event.target.checked })} />
-            Enable QR sign-in (print or display QR from the sheet after creation)
-          </label>
-          {showRosterSetup || showAdvancedSetup ? <div className={`grid gap-5 ${quickMode ? "" : "md:grid-cols-2"}`}>
-            <Field label={`Roster (${form.membershipIds.length})`} hint={form.selfRegistration ? "Optional: pre-add department members." : "Select students or enable QR registration."}>
-              <div className="max-h-64 space-y-1 overflow-auto rounded-md border border-navy-200 p-2">
-                {setup?.members.map((member) => (
-                  <label key={member.id} className="flex min-h-11 items-center gap-3 rounded px-2 hover:bg-navy-50">
-                    <input type="checkbox" checked={form.membershipIds.includes(member.id)} onChange={() => toggle("membershipIds", member.id)} />
-                    <span>{member.name}{member.rank ? ` · ${member.rank}` : ""}</span>
-                  </label>
-                ))}
-              </div>
-            </Field>
-            {showAdvancedSetup ? <Field label={`Proctors (${form.proctorUserIds.length})`} hint="Evaluators see only classes to which they are assigned.">
-              <div className="max-h-64 space-y-1 overflow-auto rounded-md border border-navy-200 p-2">
-                {setup?.proctors.map((proctor) => (
-                  <label key={proctor.userId} className="flex min-h-11 items-center gap-3 rounded px-2 hover:bg-navy-50">
-                    <input type="checkbox" checked={form.proctorUserIds.includes(proctor.userId)} onChange={() => toggle("proctorUserIds", proctor.userId)} />
-                    <span>{proctor.name} · {proctor.role.toLowerCase().replaceAll("_", " ")}</span>
-                  </label>
-                ))}
-              </div>
-            </Field> : null}
-          </div> : null}
-          {showAdvancedSetup ? <section className="rounded-lg border border-navy-200 p-4 space-y-3">
-            <h3 className="font-bold">Stations and assigned proctors</h3>
-            <p className="text-sm text-navy-600">Select checklists for this class and assign an authorized proctor to each station. Each station keeps its own skill results.</p>
-            <div className="max-h-56 space-y-1 overflow-auto rounded-md border border-navy-200 p-2">
-              {setup?.checklists.map((item) => <label key={item.id} className="flex min-h-11 items-center gap-3 px-2">
-                <input type="checkbox" checked={stationChecklistIds.includes(item.id)} onChange={(event) => {
-                  setStationChecklistIds((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id));
-                  if (event.target.checked && form.proctorUserIds[0]) setStationProctors((current) => ({ ...current, [item.id]: current[item.id] || form.proctorUserIds[0] }));
-                }} />
-                <span className="flex-1">{item.title} v{item.version} · {item.skillCount} skills</span>
-                {stationChecklistIds.includes(item.id) ? <Select aria-label={`Proctor for ${item.title}`} value={stationProctors[item.id] || form.proctorUserIds[0] || ""} onChange={(event) => setStationProctors((current) => ({ ...current, [item.id]: event.target.value }))}>
-                  <option value="">Choose proctor</option>{setup?.proctors.map((person) => <option key={person.userId} value={person.userId}>{person.name}</option>)}
+          {components.length ? <section className="space-y-3 rounded-lg border border-navy-200 p-4">
+            <h3 className="font-semibold">Saved instructor components</h3>
+            <div className="grid gap-3 md:grid-cols-2">
+              <Field label="Grading system (optional)"><Select value={selectedGradingComponentId} onChange={(event) => setSelectedGradingComponentId(event.target.value)}><option value="">Use class package / default</option>{components.filter((item) => item.kind === "GRADING").map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>
+              <Field label="EMS CE allocation (optional)"><Select value={selectedCeComponentId} onChange={(event) => {
+                const id = event.target.value;
+                setSelectedCeComponentId(id);
+                if (id) setForm((current) => ({ ...current, trainingCategory: "EMS" }));
+              }}><option value="">Use class package / enter at closeout</option>{components.filter((item) => item.kind === "EMS_CE_LIST").map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>
+            </div>
+          </section> : null}
+          <button type="button" className="w-full rounded-lg border border-navy-200 p-3 text-left text-sm font-semibold" aria-expanded={showAdvancedSetup} onClick={() => setShowAdvancedSetup((value) => !value)}>{showAdvancedSetup ? "Hide optional details" : "Show optional details"}</button>
+          {showAdvancedSetup ? <div className="space-y-4">
+            <Field label="Training hours (finish after teaching)"><Input type="number" min="0" max="24" step="any" value={form.creditHours} onChange={(event) => setForm({ ...form, creditHours: event.target.value })} /></Field>
+            <Field label="Optional preparation notes"><TextArea rows={4} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></Field>
+            <details className="rounded-lg border border-navy-200 p-4">
+              <summary className="cursor-pointer font-semibold">Multiple skill stations ({stationChecklistIds.length})</summary>
+              <p className="mt-2 text-sm text-navy-600">Choose a checklist saved in a Training Sheet template and an authorized proctor.</p>
+              {checklistChoices.map((item) => <div key={item.id} className="mt-2 flex flex-wrap items-center gap-3">
+                <label className="flex min-h-11 flex-1 items-center gap-3">
+                  <input type="checkbox" checked={stationChecklistIds.includes(item.id)} disabled={!setup?.proctors.length} onChange={(event) => {
+                    const checked = event.target.checked;
+                    setStationChecklistIds((current) => checked ? [...current, item.id] : current.filter((id) => id !== item.id));
+                    if (checked) setStationProctors((current) => ({ ...current, [item.id]: current[item.id] || setup?.proctors[0]?.userId || "" }));
+                  }} />{item.title}
+                </label>
+                {stationChecklistIds.includes(item.id) ? <Select aria-label={`Assigned proctor for ${item.title}`} value={stationProctors[item.id] || ""} onChange={(event) => setStationProctors((current) => ({ ...current, [item.id]: event.target.value }))}>
+                  {setup?.proctors.map((person) => <option key={person.userId} value={person.userId}>{person.name}</option>)}
                 </Select> : null}
+              </div>)}
+            </details>
+          </div> : null}
+          <label className="flex min-h-12 items-center gap-3 rounded-lg border border-fire/30 bg-fire-soft p-4 text-sm font-semibold">
+            <input type="checkbox" checked={form.selfRegistration} onChange={(event) => setForm({ ...form, selfRegistration: event.target.checked })} /> Allow QR self-registration
+          </label>
+          <details className="rounded-lg border border-navy-200 p-4">
+            <summary className="cursor-pointer font-semibold">Select department roster ({form.membershipIds.length})</summary>
+            <div className="mt-2 max-h-64 space-y-1 overflow-auto">
+              {setup?.members.map((member) => <label key={member.id} className="flex min-h-11 items-center gap-3 rounded px-2 hover:bg-navy-50">
+                <input type="checkbox" checked={form.membershipIds.includes(member.id)} onChange={() => toggleMember(member.id)} />
+                <span>{member.name}{member.rank ? ` · ${member.rank}` : ""}</span>
               </label>)}
             </div>
-          </section> : null}
+          </details>
           <p className="text-sm text-navy-600">After creation: add members or outside students, or display the QR code to register. Teach, take attendance and evaluate skills. Finish documentation and explicitly mark Entered into RMS to clear Needs Attention.</p>
           </div>
           {createError ? <p id="training-sheet-create-error" role="alert" className="rounded-md border border-danger/30 bg-danger-soft p-3 text-sm font-medium text-danger">{createError}</p> : null}
