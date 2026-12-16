@@ -30,7 +30,7 @@ export async function listCredentials(
     return {
       id: record.id,
       memberId: record.membershipId,
-      memberName: record.membership.user.name,
+      memberName: record.membership.displayName ?? record.membership.user.name,
       rank: record.membership.rank,
       station: record.membership.station,
       shift: record.membership.shift,
@@ -96,29 +96,42 @@ export async function upsertCredential(
     include: { user: true },
   });
   if (!membership) throw new HttpError(404, "Member not found.");
-  if (!input.credentialName.trim()) throw new HttpError(400, "Credential name is required.");
+  if (typeof input.credentialName !== "string" || !input.credentialName.trim()) throw new HttpError(400, "Credential name is required.");
   if (!input.doesNotExpire && !input.expirationDate) throw new HttpError(400, "Add an expiration date or choose Does not expire.");
   if (input.expirationDate && Number.isNaN(new Date(input.expirationDate).getTime())) throw new HttpError(400, "Expiration date is invalid.");
   if (input.issueDate && Number.isNaN(new Date(input.issueDate).getTime())) throw new HttpError(400, "Issue date is invalid.");
 
+  if (input.issueDate && input.expirationDate && !input.doesNotExpire && new Date(input.issueDate) > new Date(input.expirationDate)) {
+    throw new HttpError(400, "Expiration cannot be before the issue date.");
+  }
+  if (input.credentialTypeId) {
+    const type = await prisma.credentialType.findFirst({ where: { id: input.credentialTypeId, departmentId: ctx.departmentId }, select: { id: true } });
+    if (!type) throw new HttpError(400, "Choose a credential type from this department.");
+  }
+  const existing = input.id ? await prisma.credential.findFirst({
+    where: { id: input.id, departmentId: ctx.departmentId, membershipId: membership.id },
+  }) : null;
+  if (input.id && !existing) throw new HttpError(404, "Credential not found for this member.");
+  if (existing?.source === "APP_SHARED") throw new HttpError(409, "This credential is shared from the member’s personal record.");
+
   const data = {
     membershipId: membership.id,
     departmentId: ctx.departmentId,
-    credentialTypeId: input.credentialTypeId || null,
+    credentialTypeId: input.credentialTypeId === undefined ? existing?.credentialTypeId ?? null : input.credentialTypeId || null,
     credentialName: input.credentialName.trim(),
     issuer: input.issuer?.trim() || "",
     credentialNumber: input.credentialNumber?.trim() || null,
     issueDate: input.issueDate ? new Date(input.issueDate) : null,
     expirationDate: input.doesNotExpire ? null : input.expirationDate ? new Date(input.expirationDate) : null,
     doesNotExpire: input.doesNotExpire === true,
-    verificationStatus: input.verificationStatus || "VERIFIED",
-    attachmentUrl: input.attachmentUrl || null,
-    notes: input.notes?.trim() || "",
+    verificationStatus: input.verificationStatus ?? existing?.verificationStatus ?? "VERIFIED",
+    attachmentUrl: input.attachmentUrl === undefined ? existing?.attachmentUrl ?? null : input.attachmentUrl || null,
+    notes: input.notes === undefined ? existing?.notes ?? "" : input.notes?.trim() || "",
   };
 
   const record = input.id
     ? await prisma.credential.update({
-        where: { id: input.id },
+        where: { id: input.id, departmentId: ctx.departmentId, membershipId: membership.id, source: { not: "APP_SHARED" } },
         data,
       })
     : await prisma.credential.create({ data });
@@ -130,7 +143,7 @@ export async function upsertCredential(
   await writeActivity(ctx.departmentId, input.id ? "CREDENTIAL_UPDATED" : "CREDENTIAL_UPLOADED", {
     userId: membership.userId,
     referenceId: record.id,
-    metadata: { memberName: membership.user.name, credential: record.credentialName, actorName: ctx.name },
+    metadata: { memberName: membership.displayName ?? membership.user.name, credential: record.credentialName, actorName: ctx.name },
   });
   return record;
 }
