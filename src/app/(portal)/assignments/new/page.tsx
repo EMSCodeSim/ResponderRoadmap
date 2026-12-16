@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
+import { readDrillDraft } from "@/lib/drill-draft";
 import { gradingSnapshot } from "@/lib/assignment-grading";
 import { AssignmentGradingPreview } from "@/components/assignment-grading-preview";
 import { AI_UNAVAILABLE_MESSAGE } from "@/lib/ai-safety";
@@ -72,7 +73,12 @@ export default function CreateAssignmentPage() {
   useEffect(() => {
     Promise.all([api<{ members: Member[] }>("members"), api<Session>("auth/me")])
       .then(([memberPayload, session]) => {
-        setMembers(memberPayload.members.filter((member) => member.status === "ACTIVE"));
+        const activeMembers = memberPayload.members.filter((member) => member.status === "ACTIVE");
+        setMembers(activeMembers);
+        if (session.role === "TRAINING_OFFICER" || session.role === "DEPARTMENT_ADMINISTRATOR") {
+          const draft = readDrillDraft(window.location.hash, activeMembers.map((member) => member.id));
+          if (draft) setForm((current) => ({ ...current, title: draft.title, membershipIds: draft.membershipIds }));
+        }
         setRole(session.role);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Unable to load members."));

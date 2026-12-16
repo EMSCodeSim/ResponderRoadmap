@@ -33,6 +33,7 @@ type ProgressRequirement = {
   label: string;
   kind: "hours" | "skill";
   members: ProgressDetail[];
+  skillTitle?: string;
 };
 
 export function summarizeShiftTrainingProgress(rows: TrainingProgressMember[]) {
@@ -43,8 +44,8 @@ export function summarizeShiftTrainingProgress(rows: TrainingProgressMember[]) {
     const shiftKey = member.shift?.trim() ? `shift:${shift.toLowerCase()}` : "unassigned";
     if (!shiftLabels.has(shiftKey)) shiftLabels.set(shiftKey, shift);
     const person = { id: member.memberId, name: member.memberName, shift: shiftKey };
-    function add(id: string, label: string, kind: ProgressRequirement["kind"], met: boolean, detail: string) {
-      const entry = requirements.get(id) || { id, label, kind, members: [] };
+    function add(id: string, label: string, kind: ProgressRequirement["kind"], met: boolean, detail: string, skillTitle?: string) {
+      const entry = requirements.get(id) || { id, label, kind, members: [], skillTitle };
       entry.members.push({ ...person, met, detail });
       requirements.set(id, entry);
     }
@@ -56,7 +57,7 @@ export function summarizeShiftTrainingProgress(rows: TrainingProgressMember[]) {
       const followUp = topic.followUpCount > 0;
       const met = !followUp && topic.passCount > 0;
       const detail = followUp ? "Evaluation follow-up flagged" : met ? "Passing result recorded" : topic.practiceCount ? "Practiced; no passing result recorded" : "No practice recorded";
-      add(JSON.stringify(["skill", topic.templateId, topic.topic.toLowerCase().replace(/\s+/g, " ").trim()]), `${topic.topic} · ${topic.templateTitle}`, "skill", met, detail);
+      add(JSON.stringify(["skill", topic.templateId, topic.topic.toLowerCase().replace(/\s+/g, " ").trim()]), `${topic.topic} · ${topic.templateTitle}`, "skill", met, detail, topic.topic);
     }
   }
   const shifts = [...shiftLabels.entries()].sort(([a], [b]) => a === "unassigned" ? 1 : b === "unassigned" ? -1 : a.localeCompare(b, undefined, { numeric: true }));
