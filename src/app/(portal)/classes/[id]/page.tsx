@@ -540,7 +540,7 @@ export default function ClassDetailPage() {
           Confirm course and student details with your Training Center.
         </div>
       ) : null}
-      <section className="no-print mb-4 rounded-xl border border-navy-200 bg-white p-4" aria-label="Next training action">
+      <section id="training-next-action" className="no-print mb-4 scroll-mt-24 rounded-xl border border-navy-200 bg-white p-4" aria-label="Next training action">
         <h2 className="text-lg font-bold text-navy-900">Next action</h2>
         <p className="mt-2 text-sm text-navy-600">{nextAction === "done" ? "Training approved and entered into RMS." : nextAction === "rms" ? "Enter the approved record in your department RMS, then confirm." : nextAction === "start" ? "Begin the training session." : nextAction === "attendance" ? `${pendingAttendance} members need attendance confirmed.` : nextAction === "skills" ? `${pendingEvaluations} required skill results need recording.` : nextAction === "approve" ? "Review and approve the saved training record." : "Enter the finish time, objectives, narrative and hours."}</p>
         <div className="mt-3">

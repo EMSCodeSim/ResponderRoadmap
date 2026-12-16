@@ -57,9 +57,11 @@ type WorkQueueItem = {
   owner: string;
   actionLabel: string;
   href: string;
+  dueAt?: string | null;
 };
 
-type WorkQueue = { items: WorkQueueItem[]; count: number };
+type WorkQueue = { items: WorkQueueItem[]; count: number; waitingItems?: WorkQueueItem[] };
+type QueueStatus = "loading" | "ready" | "error";
 
 type InstructorClass = { id: string; title: string; startsAt: string; endsAt?: string | null; location?: string | null; status: string; rosterCount: number; presentCount: number; completeCount: number; href: string };
 type DepartmentClass = { id: string; title: string; startsAt: string; location: string; status: string; rosterCount: number; completeCount: number };
@@ -149,21 +151,29 @@ type MemberCredential = { id: string; credentialName: string; expirationDate: st
 export default function DashboardPage() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [workQueue, setWorkQueue] = useState<WorkQueue | null>(null);
+  const [queueStatus, setQueueStatus] = useState<QueueStatus>("loading");
   const [error, setError] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
     setError(null);
-    const [dashboard, queue] = await Promise.all([
-      api<Dashboard>("dashboard"),
-      api<WorkQueue>("app/work-queue"),
-    ]);
-    setData(dashboard);
-    setWorkQueue(queue);
+    setData(await api<Dashboard>("dashboard"));
+  }, []);
+
+  const loadWorkQueue = useCallback(async () => {
+    setQueueStatus("loading");
+    try {
+      setWorkQueue(await api<WorkQueue>("app/work-queue?view=training_officer"));
+      setQueueStatus("ready");
+    } catch {
+      setWorkQueue(null);
+      setQueueStatus("error");
+    }
   }, []);
 
   useEffect(() => {
     void loadDashboard().catch((err: unknown) => setError(err instanceof Error ? err.message : "Unable to load dashboard."));
-  }, [loadDashboard]);
+    void loadWorkQueue();
+  }, [loadDashboard, loadWorkQueue]);
 
   if (error && !data) {
     return (
@@ -200,18 +210,44 @@ export default function DashboardPage() {
       />
 
       {data.instructor ? (
-        <><CanonicalWorkQueue queue={workQueue} /><InstructorHome data={data} /></>
+        <>{queueStatus === "ready" ? <CanonicalWorkQueue queue={workQueue} /> : <QueueLoadNotice status={queueStatus} retry={loadWorkQueue} />}<InstructorHome data={data} /></>
       ) : data.personal ? (
-        <><CanonicalWorkQueue queue={workQueue} /><MemberHome data={data} /></>
+        <>{queueStatus === "ready" ? <CanonicalWorkQueue queue={workQueue} /> : <QueueLoadNotice status={queueStatus} retry={loadWorkQueue} />}<MemberHome data={data} /></>
       ) : (
-        <TrainingOfficerHome data={data} workQueue={workQueue} />
+        <TrainingOfficerHome data={data} workQueue={workQueue} queueStatus={queueStatus} retry={loadWorkQueue} />
       )}
 
     </div>
   );
 }
 
-function TrainingOfficerHome({ data, workQueue }: { data: Dashboard; workQueue: WorkQueue | null }) {
+function QueueLoadNotice({ status, retry }: { status: QueueStatus; retry: () => void }) {
+  return <Card className="p-5">
+    <h2 className="display text-xl font-bold">Needs my action</h2>
+    {status === "error" ? <div className="mt-2 flex flex-wrap items-center gap-3">
+      <p role="alert" className="text-sm text-danger">Couldn’t load your action list. Your remaining work is unknown.</p>
+      <Button variant="secondary" onClick={retry}>Retry action list</Button>
+    </div> : <p role="status" className="mt-2 text-sm text-navy-600">Loading your action list…</p>}
+  </Card>;
+}
+
+function OfficerActionRows({ items }: { items: WorkQueueItem[] }) {
+  return <ul className="divide-y divide-navy-100">{items.map((item) => (
+    <li key={item.id} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-3">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="break-words font-semibold text-navy-950">{item.title}</span>
+          {item.priority === "URGENT" ? <Badge tone="danger">Urgent</Badge> : null}
+        </div>
+        <p className="mt-1 text-sm text-navy-700">{item.reason}</p>
+        <p className="mt-1 text-xs text-navy-500">Owner: {item.owner}</p>
+      </div>
+      <Link href={item.href} className="inline-flex min-h-11 items-center rounded-md border border-navy-200 bg-white px-3 text-sm font-semibold text-fire hover:bg-navy-50">{item.actionLabel} →</Link>
+    </li>
+  ))}</ul>;
+}
+
+function TrainingOfficerHome({ data, workQueue, queueStatus, retry }: { data: Dashboard; workQueue: WorkQueue | null; queueStatus: QueueStatus; retry: () => void }) {
   const priorityRank: Record<WorkQueueItem["priority"], number> = { URGENT: 0, HIGH: 1, NORMAL: 2 };
   const now = Date.now();
   const credentialItems: WorkQueueItem[] = (data.today?.certificates ?? [])
@@ -230,48 +266,49 @@ function TrainingOfficerHome({ data, workQueue }: { data: Dashboard; workQueue: 
         owner: "Training Officer",
         actionLabel: needsDate ? "Add expiration date" : "Review certificate",
         href: item.href,
+        dueAt: item.dueDate,
       };
     });
-  const homeQueue: WorkQueue = {
-    items: [...(workQueue?.items ?? []), ...credentialItems],
-    count: (workQueue?.items.length ?? 0) + credentialItems.length,
-  };
-  const topPriority = homeQueue.items
-    .slice()
-    .sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority])[0];
+  const dueTime = (iso?: string | null) => iso && Number.isFinite(Date.parse(iso)) ? Date.parse(iso) : Number.MAX_SAFE_INTEGER;
+  const items = [...(workQueue?.items ?? []), ...credentialItems].sort((a, b) =>
+    priorityRank[a.priority] - priorityRank[b.priority] || dueTime(a.dueAt) - dueTime(b.dueAt) || a.title.localeCompare(b.title),
+  );
+  const waiting = workQueue?.waitingItems ?? [];
+  const immediate = items.slice(0, 5);
   return <div className="space-y-6">
-    <ActivationChecklist data={data} />
-
-    <section className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
-      <Card className={`p-6 ${topPriority?.priority === "URGENT" ? "border-red-300 bg-red-50/40" : "border-fire/30"}`}>
-        <div className="kicker">DO THIS NEXT</div>
-        {topPriority ? <>
-          <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="display text-3xl font-bold text-navy-950">{topPriority.title}</h2>
-              <p className="mt-2 max-w-2xl text-navy-600">{topPriority.reason}</p>
-              <p className="mt-2 text-sm font-semibold text-navy-500">Owner: {topPriority.owner}</p>
-            </div>
-            <Badge tone={topPriority.priority === "URGENT" ? "danger" : topPriority.priority === "HIGH" ? "warn" : "neutral"}>{topPriority.priority.toLowerCase()}</Badge>
+    <section id="needs-attention" className="grid gap-4 scroll-mt-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
+      {queueStatus === "ready" ? <Card className="p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="kicker">DO · Needs Attention</div>
+            <h2 className="display text-2xl font-bold">Needs my action</h2>
           </div>
-          <Link href={topPriority.href} className="mt-5 inline-flex min-h-11 items-center rounded-md bg-fire px-5 py-2 text-sm font-bold text-white hover:bg-fire/90">{topPriority.actionLabel} →</Link>
-        </> : <>
-          <h2 className="display mt-2 text-3xl font-bold text-navy-950">You’re caught up</h2>
-          <p className="mt-2 text-navy-600">No approvals, evaluations, Training Sheets, or RMS entries need immediate action.</p>
-        </>}
-      </Card>
+          <Badge tone={items.some((item) => item.priority === "URGENT") ? "danger" : "neutral"}>{items.length} open</Badge>
+        </div>
+        {immediate.length ? <OfficerActionRows items={immediate} /> : <p className="mt-3 text-sm text-navy-600">Nothing currently needs your action.</p>}
+        {items.length > immediate.length ? <details className="mt-2 border-t border-navy-100 pt-3">
+          <summary className="min-h-10 cursor-pointer text-sm font-semibold text-fire">Show {items.length - immediate.length} more actions</summary>
+          <OfficerActionRows items={items.slice(immediate.length)} />
+        </details> : null}
+        {workQueue?.waitingItems ? <details className="mt-4 rounded-md border border-navy-200 bg-navy-50/30 p-3">
+          <summary className="flex min-h-10 cursor-pointer flex-wrap items-center justify-between gap-2 font-semibold">
+            <span>Waiting on someone else</span><Badge tone="neutral">{waiting.length}</Badge>
+          </summary>
+          {waiting.length ? <OfficerActionRows items={waiting} /> : <p className="py-2 text-sm text-navy-600">No assigned work is waiting on another person.</p>}
+        </details> : null}
+      </Card> : <QueueLoadNotice status={queueStatus} retry={retry} />}
 
       <Card className="p-5">
         <div className="kicker">DEPARTMENT AT A GLANCE</div>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <DashboardMetric label="Active members" value={data.summary.activeMembers} href="/members" />
           <DashboardMetric label="Credential issues" value={data.summary.certificateIssues ?? data.summary.expiringSoon} href="/certifications" tone="danger" />
-          {workQueue ? <DashboardMetric label="Evaluations needing me" value={workQueue.items.filter((item) => item.kind === "EVALUATION").length} href="/evaluate?view=needs_me" tone="warn" /> : null}
+          {queueStatus === "ready" && workQueue ? <DashboardMetric label="Evaluations needing me" value={workQueue.items.filter((item) => item.kind === "EVALUATION").length} href="/evaluate?view=needs_me" tone="warn" /> : null}
         </div>
       </Card>
     </section>
 
-    <CanonicalWorkQueue queue={homeQueue} />
+    <ActivationChecklist data={data} />
 
     <section>
       <div className="mb-3">

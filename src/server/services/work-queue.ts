@@ -5,6 +5,7 @@ import * as assignments from "@/server/services/assignments";
 import * as classes from "@/server/services/classes";
 import * as memberApp from "@/server/services/memberApp";
 import * as qualifications from "@/server/services/qualifications";
+import { trainingOfficerNextAction } from "@/lib/training-officer-next-action";
 
 export type WorkQueueItem = {
   id: string;
@@ -31,18 +32,20 @@ export function sortWorkQueue(items: WorkQueueItem[]) {
   );
 }
 
-export async function getWorkQueue(ctx: AuthContext) {
+export async function getWorkQueue(ctx: AuthContext, options: { trainingOfficerDashboard?: boolean } = {}) {
   const now = new Date();
   const dueSoonAt = new Date(now.getTime() + 14 * 86_400_000);
   const items: WorkQueueItem[] = [];
+  const waitingItems: WorkQueueItem[] = [];
   const canReview = reviewRoles.has(ctx.role);
   const canSeeTraining = instructorRoles.has(ctx.role);
   const canApproveMembers = hasPermission(ctx.role, "invitations.write") && hasPermission(ctx.role, "members.write");
   const canApproveRoles = ["TRAINING_OFFICER", "DEPARTMENT_ADMINISTRATOR"].includes(ctx.role);
-  const [myAssignments, reviewQueue, instructorData, pendingMembers, roleReviews] = await Promise.all([
+  const officerView = options.trainingOfficerDashboard === true && canApproveRoles;
+  const [myAssignments, reviewQueue, instructorData, pendingMembers, roleReviews, departmentSheets] = await Promise.all([
     memberApp.listMyAssignments(ctx),
-    canReview ? assignments.listSignOffQueue(ctx, { view: "needs_me" }) : Promise.resolve(null),
-    canSeeTraining
+    canReview ? assignments.listSignOffQueue(ctx, { view: "needs_me", includeDashboardWaiting: officerView }) : Promise.resolve(null),
+    canSeeTraining && !officerView
       ? Promise.all([
           classes.listInstructorTrainingAttention(ctx),
           classes.listRmsActionQueue(ctx),
@@ -54,6 +57,15 @@ export async function getWorkQueue(ctx: AuthContext) {
       orderBy: { joinedAt: "asc" },
     }) : Promise.resolve([]),
     canApproveRoles ? qualifications.departmentQualificationsForApp(ctx) : Promise.resolve(null),
+    officerView ? prisma.trainingClass.findMany({
+      where: { departmentId: ctx.departmentId, status: { in: ["DRAFT", "ACTIVE", "COMPLETE"] }, rmsStatus: { not: "RMS_ENTERED" }, OR: [{ status: { not: "DRAFT" } }, { startsAt: { lte: now } }] },
+      select: {
+        id: true, title: true, status: true, rmsStatus: true, startsAt: true, endsAt: true, instructorApprovedAt: true, createdById: true,
+        createdBy: { select: { name: true } },
+        proctors: { orderBy: { assignedAt: "asc" }, select: { userId: true, user: { select: { name: true } } } },
+        roster: { select: { attendance: true } },
+      },
+    }) : Promise.resolve([]),
   ]);
 
   for (const member of roleReviews?.members ?? []) {
@@ -126,6 +138,24 @@ export async function getWorkQueue(ctx: AuthContext) {
     }
   }
 
+  for (const review of reviewQueue?.dashboardWaiting ?? []) {
+    const waitingView = review.buckets.includes("waiting") ? "waiting" : "follow_up";
+    waitingItems.push({
+      id: `evaluation:${review.id}`, kind: "EVALUATION", priority: review.escalated ? "HIGH" : "NORMAL",
+      title: review.requirementTitle, reason: `${review.memberName} · ${review.nextAction}`,
+      owner: review.owner || "Assigned evaluator", actionLabel: "View evaluation",
+      href: `/evaluate?view=${waitingView}&focus=${encodeURIComponent(review.id)}`,
+      targetId: review.id, dueAt: review.submittedAt ? new Date(review.submittedAt) : null,
+    });
+  }
+  for (const row of departmentSheets) {
+    const next = trainingOfficerNextAction(row, ctx.userId, now);
+    if (next) {
+      const { waiting, ...item } = next;
+      (waiting ? waitingItems : items).push(item);
+    }
+  }
+
   if (instructorData) {
     const [training, rms] = instructorData;
     for (const item of training) {
@@ -165,5 +195,5 @@ export async function getWorkQueue(ctx: AuthContext) {
   }
 
   const sorted = sortWorkQueue(items);
-  return { items: sorted, count: sorted.length, next: sorted[0] ?? null, serverTime: new Date() };
+  return { items: sorted, count: sorted.length, next: sorted[0] ?? null, serverTime: new Date(), ...(officerView ? { waitingItems: sortWorkQueue(waitingItems) } : {}) };
 }
