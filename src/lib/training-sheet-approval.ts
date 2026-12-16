@@ -37,8 +37,6 @@ export type CloseoutDraft = {
   station: string;
   shift: string;
   hours: string;
-  objectives: string;
-  narrative: string;
   notes: string;
   ceHours: number[];
 };
@@ -60,6 +58,13 @@ export function documentationInputBlockers(draft: CloseoutDraft, requireEnd = fa
   if (draft.ceHours.some((hours) => !Number.isFinite(hours) || hours < 0 || hours > 24) ||
       draft.ceHours.reduce((sum, hours) => sum + hours, 0) > 24) {
     blockers.push({ code: "CE_HOURS", message: "Total continuing education allocations cannot exceed 24 hours." });
+  }
+  const ceTotal = draft.ceHours.reduce((sum, value) => sum + value, 0);
+  if (draft.ceHours.some((value) => Number.isFinite(value) && Math.abs(value * 4 - Math.round(value * 4)) > 0.001)) {
+    blockers.push({ code: "CE_INCREMENT", message: "Enter CE credit in 0.25-hour increments." });
+  }
+  if (Number.isFinite(start) && Number.isFinite(end) && end >= start && ceTotal > Math.round(Math.round((end - start) / 60_000) / 15) / 4) {
+    blockers.push({ code: "CE_DURATION", message: "Total CE credit cannot exceed rounded training hours." });
   }
   return blockers;
 }
@@ -90,11 +95,6 @@ export function trainingSheetApprovalBlockers(sheet: CloseoutClass, draft?: Clos
   if (required.has("HOURS") && !((draft ? Number(draft.hours) : sheet.creditHours) > 0 || (validStart && validEnd))) {
     add("HOURS", "Enter credit hours or both actual start and end times.");
   }
-  if (draft && sheet.trainingCategory === "EMS") {
-    if (!draft.objectives.trim()) add("EMS_OBJECTIVES", "Enter the EMS training objectives.");
-    if (!draft.narrative.trim()) add("EMS_NARRATIVE", "Enter the EMS training narrative.");
-  }
-
   if (!sheet.roster.length) add("ROSTER", "Add at least one person to the training roster.");
   const unmarked = sheet.roster.filter((row) => row.attendance === "REGISTERED");
   if (unmarked.length) add("ATTENDANCE", `Mark attendance for ${names(unmarked)}.`);
