@@ -7,6 +7,7 @@ describe("marketing analytics", () => {
     expect(MARKETING_EVENTS).toEqual([
       "homepage_demo_clicked",
       "homepage_iphone_app_clicked",
+      "google_play_clicked",
       "demo_started",
       "demo_progress_viewed",
       "demo_ai_taskbook_used",

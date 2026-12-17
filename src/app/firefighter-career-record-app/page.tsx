@@ -3,6 +3,9 @@ import Link from "next/link";
 import { BrandLockup } from "@/components/brand";
 import { ArrowRight, Award, BookOpenCheck, BriefcaseBusiness, ClipboardCheck, GraduationCap, ShieldCheck, UserRound } from "lucide-react";
 
+import { GOOGLE_PLAY_URL } from "@/lib/app-store-links";
+import { TrackedLink } from "@/components/marketing/TrackedLink";
+
 const appStore = "https://apps.apple.com/us/app/responder-roadmap/id6800092347";
 const url = "https://responderroadmap.com/firefighter-career-record-app";
 
@@ -58,6 +61,7 @@ export default function FirefighterCareerRecordPage() {
           <p className="mt-6 max-w-3xl text-lg leading-8 text-white/70">Training, certifications, experience, leadership, and accomplishments add up over years. Responder Roadmap gives firefighters, EMTs, and paramedics a personal career record they can build independently—and a way to connect that progress to department training when enrolled.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <a href={appStore} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center gap-2 rounded-md bg-fire px-6 text-sm font-bold hover:bg-fire-dark">Get the iPhone app <ArrowRight className="h-4 w-4" /></a>
+            <TrackedLink href={GOOGLE_PLAY_URL} event="google_play_clicked" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center rounded-md border border-white/30 px-6 text-sm font-bold hover:bg-white/10">Get it on Google Play</TrackedLink>
             <Link href="/department-interest?source=firefighter-career-record-app" className="inline-flex min-h-12 items-center rounded-md border border-white/25 px-6 text-sm font-semibold hover:bg-white/10">Connect your department</Link>
           </div>
           <p className="mt-4 text-sm text-white/50">Start with your own history. Department enrollment is optional.</p>
@@ -140,6 +144,7 @@ export default function FirefighterCareerRecordPage() {
             <p className="mx-auto mt-4 max-w-2xl leading-7 text-white/65">Keep your personal story organized today. Connect to department training and verified qualifications when you need them.</p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               <a href={appStore} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center rounded-md bg-fire px-6 text-sm font-bold hover:bg-fire-dark">Get Responder Roadmap for iPhone</a>
+              <TrackedLink href={GOOGLE_PLAY_URL} event="google_play_clicked" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center rounded-md border border-white/30 px-6 text-sm font-bold hover:bg-white/10">Get it on Google Play</TrackedLink>
               <Link href="/digital-firefighter-task-books" className="inline-flex min-h-12 items-center rounded-md border border-white/25 px-6 text-sm font-semibold hover:bg-white/10">Explore digital Task Books</Link>
             </div>
           </div>

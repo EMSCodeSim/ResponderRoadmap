@@ -31,6 +31,8 @@
 .hero .label, .hero a:not(.button):hover { color: #ffbb93; }
 .shortcuts { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 18px; }
 .shortcuts a { padding-block: 10px; }
+.storeLinks { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 22px; }
+.storeLinks a { min-height: 44px; padding-block: 10px; }
 .home h1 span { display: block; }
 .home .hero p.free { font-size: 15px; margin-top: 12px; max-width: none; color: #dde5ed; }
 .home main .tryBook { border: 1px solid #bbc9d2; padding: 14px 18px; border-radius: 4px; text-decoration: none; }
