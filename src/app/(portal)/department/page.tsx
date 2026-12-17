@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
+import { CopyInviteText } from "@/components/CopyInviteText";
+import { departmentInviteText, personalInviteText } from "@/lib/member-invite-copy";
 import { api, ApiError } from "@/lib/api";
 import { ROLE_LABELS, type Role } from "@/lib/constants";
 import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select } from "@/components/ui";
@@ -28,7 +30,7 @@ type Department = {
   enabledFeaturesJson: string;
 };
 
-type Invitation = { id: string; email: string | null; token: string; role: string; status: string };
+type Invitation = { id: string; email: string | null; token: string; role: string; status: string; expiresAt: string };
 type Member = { id: string; name: string; role: Role; status: string; rank: string | null };
 
 const AGENCY_TYPES = [["FIRE", "Fire department"], ["EMS", "EMS-only agency"], ["FIRE_EMS", "Fire & EMS"], ["RESCUE", "Rescue agency"], ["TRAINING", "Training organization"]] as const;
@@ -56,6 +58,8 @@ export default function DepartmentPage() {
   const [invites, setInvites] = useState<Invitation[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [email, setEmail] = useState("");
+  const [preparedInvite, setPreparedInvite] = useState<Invitation | null>(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
   const [role, setRole] = useState<Role>("MEMBER");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -95,13 +99,20 @@ export default function DepartmentPage() {
 
   async function invite(event: FormEvent) {
     event.preventDefault();
+    setInviteBusy(true);
+    setError(null);
+    setMessage(null);
+    setPreparedInvite(null);
     try {
-      await api("invitations", { method: "POST", body: JSON.stringify({ email, role }) });
+      const result = await api<Invitation>("invitations", { method: "POST", body: JSON.stringify({ email, role, manual: true }) });
+      setPreparedInvite(result);
       setEmail("");
-      setMessage("Invitation created. Share the link or department code with the member.");
+      setMessage("Personal invitation created. No email was sent.");
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Unable to invite.");
+      setError(err instanceof ApiError ? err.message : "Unable to create the invitation.");
+    } finally {
+      setInviteBusy(false);
     }
   }
 
@@ -201,19 +212,15 @@ export default function DepartmentPage() {
           <p className="mt-2 text-sm text-navy-500">
             Members open ResponderRoadmap, choose My Department, Join Department, and enter this code.
           </p>
-          <Button
-            variant="secondary"
-            className="mt-3"
-            onClick={() => {
-              navigator.clipboard.writeText(dept.joinCode);
-              setMessage("Join code copied.");
-            }}
-          >
-            Copy code
-          </Button>
+          <p className="mt-2 text-sm text-navy-600">Paste the invitation into your own email or text. Anyone using the join code must be approved by a Training Officer.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <CopyInviteText label="Copy invite and code" text={origin ? departmentInviteText(origin, dept.name, dept.joinCode) : ""} />
+            <CopyInviteText label="Copy code only" text={dept.joinCode} variant="secondary" />
+          </div>
           <form onSubmit={invite} className="mt-6 space-y-3">
-            <Field label="Invite by email">
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@metrofire.gov" />
+            <p className="text-sm text-navy-600">A personal link is for one recipient and a specific role. No email is sent by Roadmap.</p>
+            <Field label="Recipient email for a personal invitation">
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@metrofire.gov" required />
             </Field>
             <Field label="Role">
               <Select value={role} onChange={(e) => setRole(e.target.value as Role)}>
@@ -224,22 +231,15 @@ export default function DepartmentPage() {
                 ))}
               </Select>
             </Field>
-            <Button type="submit">Create invitation</Button>
+            <Button type="submit" variant="secondary" disabled={inviteBusy}>{inviteBusy ? "Creating…" : "Create personal invitation to copy"}</Button>
           </form>
+          {preparedInvite && origin ? <div className="mt-3"><CopyInviteText key={preparedInvite.token} label="Copy personal invitation" text={personalInviteText(origin, dept.name, preparedInvite.token, preparedInvite.email)} /></div> : null}
           <ul className="mt-4 space-y-2 text-sm">
             {invites.map((invite) => (
               <li key={invite.id} className="rounded-md bg-navy-50 p-2">
                 <div className="font-semibold">{invite.email || "Open link"}</div>
                 <div className="text-xs text-navy-500">{ROLE_LABELS[invite.role as Role]} · {invite.status.toLowerCase()}</div>
-                <button
-                  className="mt-1 text-xs font-semibold text-fire"
-                  onClick={() => {
-                    navigator.clipboard.writeText(`${origin}/invite/${invite.token}`);
-                    setMessage("Invitation link copied.");
-                  }}
-                >
-                  Copy invitation link
-                </button>
+                {origin && invite.status === "PENDING" && new Date(invite.expiresAt).getTime() > Date.now() ? <div className="mt-1"><CopyInviteText key={invite.token} label="Copy personal invitation" text={personalInviteText(origin, dept.name, invite.token, invite.email)} variant="secondary" /></div> : null}
               </li>
             ))}
           </ul>
