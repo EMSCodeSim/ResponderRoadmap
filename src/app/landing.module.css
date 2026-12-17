@@ -116,3 +116,6 @@
   .home .hero p.free { text-align: center; }
   .actions { flex-direction: column; align-items: stretch; text-align: center; }
 }
+
+.home main .split p a { display: inline; margin: 0; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.home .band .split a:hover { color: #ffae83; }

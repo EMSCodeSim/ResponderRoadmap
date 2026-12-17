@@ -38,6 +38,19 @@ expect_page "$BASE/pricing"
 expect_page "$BASE/department-interest"
 
 HOMEPAGE_HTML=$(curl -fsS "$BASE/")
+SITEMAP=$(curl -fsS "$BASE/sitemap.xml")
+ROBOTS=$(curl -fsS "$BASE/robots.txt")
+grep -Fq 'Sitemap: https://responderroadmap.com/sitemap.xml' <<< "$ROBOTS"
+if grep -Fq '/department-interest' <<< "$SITEMAP"; then echo 'Noindex form in sitemap'; exit 1; fi
+for SLUG in pricing demo digital-firefighter-task-books training-captain-software fire-department-training-tracker probationary-firefighter-task-book firefighter-career-record-app ems-career-log-app ems-training-tracker; do
+  URL="https://responderroadmap.com/$SLUG"
+  grep -Fq "<loc>$URL</loc>" <<< "$SITEMAP" || { echo "Missing sitemap URL $URL"; exit 1; }
+  grep -Fq "href=\"/$SLUG\"" <<< "$HOMEPAGE_HTML" || { echo "Missing homepage link to $SLUG"; exit 1; }
+  HTML=$(curl -fsS -A Googlebot "$BASE/$SLUG")
+  grep -Fq "rel=\"canonical\" href=\"$URL\"" <<< "$HTML" || { echo "Missing canonical for $SLUG"; exit 1; }
+  if grep -Eiq '<meta [^>]*name="(robots|googlebot)"[^>]*noindex' <<< "$HTML"; then echo "Blocked page $SLUG"; exit 1; fi
+done
+ok 'public search pages, internal links, sitemap and canonical URLs'
 grep -Eq '<h1[^>]*>Digital Task Books <span>for Fire &amp; EMS</span></h1>' <<< "$HOMEPAGE_HTML" || { echo 'Homepage missing Fire and EMS Task Books headline'; exit 1; }
 grep -Fq 'Your training officer sees the same record on the department dashboard.' <<< "$HOMEPAGE_HTML" || { echo 'Homepage missing dashboard and app relationship section'; exit 1; }
 HOMEPAGE_VISIBLE=$(printf '%s' "$HOMEPAGE_HTML" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')

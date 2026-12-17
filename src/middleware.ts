@@ -37,7 +37,7 @@ export async function middleware(req: NextRequest) {
 
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   const session = token ? await verifySessionToken(token) : null;
-  const isPublic = PUBLIC_CAREER_PAGES.has(pathname) || PUBLIC.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  const isPublic = pathname === "/ems-training-tracker" || PUBLIC_CAREER_PAGES.has(pathname) || PUBLIC.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 
   if (!session && !isPublic && pathname !== "/") {
     const url = req.nextUrl.clone();

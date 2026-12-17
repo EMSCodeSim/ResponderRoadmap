@@ -26,6 +26,7 @@ export default function Page() {
     secondTitle="Keep your existing records system. Use Responder Roadmap for the qualification work."
     secondBody="Departments that already use an RMS, LMS, or training-record platform can keep it. Responder Roadmap focuses on the part that is often difficult to manage in those systems: Task Books, individual Assignments, evaluations, approvals, and day-to-day qualification progress."
     related={[
+      { href: "/ems-training-tracker", label: "EMS skills and CE hours" },
       { href: "/training-captain-software", label: "Training Captain dashboard" },
       { href: "/digital-firefighter-task-books", label: "Digital firefighter Task Books" },
       { href: "/probationary-firefighter-task-book", label: "Probationary Task Book tracking" },

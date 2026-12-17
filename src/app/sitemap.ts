@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
+    { url: "https://responderroadmap.com/ems-training-tracker", changeFrequency: "monthly", priority: 0.9 },
     { url: "https://responderroadmap.com/ems-career-log-app", changeFrequency: "monthly", priority: 0.9 },
     {
       url: "https://responderroadmap.com/",
@@ -39,7 +40,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.9,
     },
     {
-      url: "https://responderroadmap.com/department-interest",
+      url: "https://responderroadmap.com/pricing",
       changeFrequency: "monthly",
       priority: 0.8,
     },

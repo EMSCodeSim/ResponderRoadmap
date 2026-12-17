@@ -49,6 +49,7 @@ export function LandingPage() {
               <h2 id="demo-title">Driver / Operator Task Book</h2>
               <p>Open Alex Morgan’s progress and review the third check ride. Try approving it or returning it for more practice.</p>
               <p className={styles.disclaimer}>Dashboard controls with fictional data. No login or real signature required.</p>
+              <a href="/digital-firefighter-task-books">How digital firefighter Task Books work →</a>
             </div>
             <div className={styles.portal}><TaskBookDemo /></div>
           </div>
@@ -59,6 +60,7 @@ export function LandingPage() {
             <p className={styles.label}>Training Sheets</p>
             <h2>One roster for the whole drill.</h2>
             <p>Start a class from a saved template. Add members from your roster or let them scan a QR code when they arrive.</p>
+            <a href="/ems-training-tracker">See an EMS skills night with CE hours →</a>
           </div>
           <div>
             <p>Give each skill station a checklist and a proctor. Record individual scores, attendance and continuing education hours, then approve the sheet. Your department uses the completed sheet to enter training in its existing RMS.</p>
@@ -71,13 +73,13 @@ export function LandingPage() {
             <p className={styles.label}>Department dashboard</p>
             <h2>What’s left to do?</h2>
             <p>Open the Training Command Center to see overdue work, expiring credentials, unsigned evaluations and unfinished Training Sheets.</p>
-            <p>After EMS skills night, assign the retest to one member and the makeup session to another. Everyone else keeps their completed record.</p>
+            <p>See how a <a href="/training-captain-software">training captain</a> can assign a retest to one member and a makeup session to another after EMS skills night.</p>
             <TrackedLink href="/demo" event="homepage_demo_clicked">Explore the department demo →</TrackedLink>
           </div>
           <div>
             <details open>
               <summary>Assignments and follow-up</summary>
-              <p>Choose a template, set a due date and assign work to a member, a shift or the whole department. Review submitted evidence and see who still owes a requirement.</p>
+              <p>Choose a template, set a due date and assign work to a member, a shift or the whole department. Use a <a href="/probationary-firefighter-task-book">probationary firefighter Task Book</a> for a recruit’s first year. Review submitted evidence and see who still owes a requirement.</p>
             </details>
             <details>
               <summary>Evaluations and approved roles</summary>
@@ -89,7 +91,7 @@ export function LandingPage() {
             </details>
             <details>
               <summary>Training hours and skill gaps</summary>
-              <p>Set annual targets by training area. Compare hours by shift, check individual skill histories and see who needs more practice before planning the next drill.</p>
+              <p>Set annual targets by training area. Use the <a href="/fire-department-training-tracker">fire department training tracker</a> to compare hours by shift, check individual skill histories and see who needs more practice before planning the next drill.</p>
             </details>
             <details>
               <summary>Reports and RMS entry</summary>
@@ -119,7 +121,7 @@ export function LandingPage() {
           </div>
           <div>
             <h3>Using Roadmap on your own?</h3>
-            <p>No department code is needed. Choose a career goal, build a personal Task Book and use Quick Log to record classes, teaching time and field experience. Keep certificates and job history together for your next promotion review.</p>
+            <p>No department code is needed. Choose a career goal, build a personal Task Book and use Quick Log to record classes, teaching time and field experience. Build a <a href="/firefighter-career-record-app">firefighter career record</a> or an <a href="/ems-career-log-app">EMS career log</a> for your next promotion review.</p>
             <TrackedLink href={APP_STORE_URL} event="homepage_iphone_app_clicked">Download for iPhone ↗</TrackedLink>
           </div>
         </section>
