@@ -29,8 +29,9 @@
 }
 .hero > div { max-width: min(49%, 565px); }
 .hero .label, .hero a:not(.button):hover { color: #ffbb93; }
-.hero .example { display: inline-block; margin-top: 24px; padding: 6px 0; }
-.example span { color: #ffbb93; margin-left: 6px; }
+.shortcuts { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 18px; }
+.shortcuts a { padding-block: 10px; }
+.shortcuts span { color: #ffbb93; margin-left: 6px; }
 .home h1 { font-size: clamp(52px,6.1vw,86px); margin-block: 24px; }
 .home h2 { font-size: clamp(36px,3.6vw,52px); margin-top: 16px; }
 .home p:not(.label) { max-width: 49ch; margin-top: 18px; color: #40515a; }
@@ -52,13 +53,13 @@
 .record h3, .record dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-bottom: 1px solid #49606a; padding: 9px 0; }
 .record h3 { font-size: 23px; }
 .record dd { color: #a3deca; font-weight: bold; }
-.record dl div:nth-child(n+3) dd { color: #ffd09c; }
+.record dl div:nth-last-child(-n+2) dd { color: #ffd09c; }
 .split a { display: inline-block; margin-top: 24px; }
 .home details, .home main > .split + .split, .kit { border-top: 1px solid var(--line); }
 .home details:last-child { border-bottom: 1px solid var(--line); }
-.home summary { cursor: pointer; font-size: 20px; font-weight: bold; padding-block: 20px; list-style: none; }
+.home summary { display: flex; justify-content: space-between; gap: 12px; cursor: pointer; font-size: 20px; font-weight: bold; padding-block: 20px; list-style: none; }
 .home summary::-webkit-details-marker { display: none; }
-.home summary::after { content: "+"; float: right; color: var(--red); }
+.home summary::after { content: "+"; color: var(--red); }
 .home details[open] summary::after { content: "−"; }
 .home details p:not(.label) { margin: 0 0 24px; }
 .kit { padding-block: 48px; }
@@ -68,8 +69,34 @@
 .home footer.wrap { width: 100%; padding: 30px max(5%, (100% - 1240px)/2); flex-wrap: wrap; }
 .home footer a:hover { color: #ffae83; }
 
-@media (max-width: 940px) {
+.sheet {
+  background: #fffefa;
+  padding: clamp(20px, 3vw, 44px);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--red);
+}
+.sheet h3 { margin-top: 12px; font-size: 26px; font-weight: bold; }
+.home .sheet p:not(.label) { margin-top: 6px; font-size: 15px; }
+.sheet dl { margin-block: 22px; border-top: 1px solid var(--line); }
+.sheet dl div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.sheet dd { text-align: right; font-weight: bold; }
+.sheet blockquote { margin: 6px 0 0; font: italic 19px/1.45 Georgia, serif; }
+.home .split > div:first-child h3 { font-size: 21px; font-weight: bold; margin-top: 28px; }
+.home .split > div:first-child h3 + p { margin-top: 6px; }
+.home main > .split { align-items: start; }
+@media (max-width: 1120px) {
+  .home nav { gap: 16px; margin-right: 0; }
+}
+@media (max-width: 1000px) {
   .home nav { display: none; }
+}
+@media (max-width: 940px) {
   .split { gap: 5%; }
   .hero > div { max-width: 60%; }
 }
@@ -83,13 +110,13 @@
     padding-block: 42px 48vw;
   }
   .hero > div { max-width: 100%; }
-  .hero .example { margin-top: 14px; }
+  .shortcuts { margin-top: 14px; }
   .home h1 { font-size: clamp(39px,12vw,66px); margin-block: 18px; }
   .home h2 { font-size: 36px; }
   .label { font-size: 11px; letter-spacing: .05em; }
   .label::before { width: 20px; margin-right: 8px; }
   .actions { margin-top: 24px; }
-  .record { font-size: 15px; }
+  .record, .sheet dl { font-size: 15px; }
   .kit { align-items: start; flex-direction: column; }
   .home summary { font-size: 18px; }
   .home footer.wrap { gap: 12px; }

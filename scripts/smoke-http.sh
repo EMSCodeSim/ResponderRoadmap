@@ -45,6 +45,10 @@ grep -Eq '<a[^>]*href="#workflow"[^>]*>View a sample Task Book' <<< "$HOMEPAGE_V
 grep -Fq 'Driver / Operator Task Book' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing sample Task Book'; exit 1; }
 grep -Eq '<a[^>]*href="/demo"[^>]*>Try the department demo' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing demo CTA'; exit 1; }
 grep -Eq '<a[^>]*href="mailto:EMSCodeSim@gmail\.com\?subject=%5BResponder%20Roadmap%5D%20Support"[^>]*>EMSCodeSim@gmail\.com</a>' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing correct support email link'; exit 1; }
+for TOPIC in 'EMS skills night' 'Assignments and follow-up' 'Evaluations and approved roles' 'Certifications and renewals' 'Training hours and skill gaps' 'Reports and RMS entry' 'Responder AI help desk' 'Quick Log'; do
+  grep -Fq "$TOPIC" <<< "$HOMEPAGE_VISIBLE" || { echo "Missing homepage topic: $TOPIC"; exit 1; }
+done
+ok 'homepage department tools and personal career records'
 ok 'homepage public support email and subject'
 ok 'homepage Training Officer positioning without embedded pricing'
 for PAGE in "$BASE/" "$BASE/demo" "$BASE/login" "$BASE/register" "$BASE/department-interest" "$BASE/pricing"; do
