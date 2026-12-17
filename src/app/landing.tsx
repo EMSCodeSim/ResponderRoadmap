@@ -3,6 +3,8 @@ import styles from "./landing.module.css";
 import { BrandLockup } from "@/components/brand";
 import { TrackedLink } from "@/components/marketing/TrackedLink";
 
+import { GOOGLE_PLAY_URL } from "@/lib/app-store-links";
+
 const APP_STORE_URL = "https://apps.apple.com/us/app/responder-roadmap/id6800092347";
 const HOMEPAGE_APP_STORE_URL = `${APP_STORE_URL}?utm_source=responderroadmap&utm_medium=website&utm_campaign=personal_app&utm_content=homepage_hero`;
 
@@ -15,7 +17,7 @@ export function LandingPage() {
           <a href="#workflow">Task Books</a>
           <a href="#training">Training Sheets</a>
           <a href="#platform">Department tools</a>
-          <a href="#views">iPhone app</a>
+          <a href="#views">Mobile app</a>
           <a href="/pricing">Pricing</a>
         </nav>
         <a href="/login">Log in</a>
@@ -38,6 +40,7 @@ export function LandingPage() {
               <TrackedLink href={HOMEPAGE_APP_STORE_URL} event="homepage_iphone_app_clicked">
                 Get the iPhone app
               </TrackedLink>
+              <TrackedLink href={GOOGLE_PLAY_URL} event="google_play_clicked">Get it on Google Play</TrackedLink>
             </div>
           </div>
         </section>
@@ -122,7 +125,10 @@ export function LandingPage() {
           <div>
             <h3>Using Roadmap on your own?</h3>
             <p>No department code is needed. Choose a career goal, build a personal Task Book and use Quick Log to record classes, teaching time and field experience. Build a <a href="/firefighter-career-record-app">firefighter career record</a> or an <a href="/ems-career-log-app">EMS career log</a> for your next promotion review.</p>
-            <TrackedLink href={APP_STORE_URL} event="homepage_iphone_app_clicked">Download for iPhone ↗</TrackedLink>
+            <div className={styles.storeLinks}>
+              <TrackedLink href={APP_STORE_URL} event="homepage_iphone_app_clicked">Download for iPhone ↗</TrackedLink>
+              <TrackedLink href={GOOGLE_PLAY_URL} event="google_play_clicked">Get it on Google Play ↗</TrackedLink>
+            </div>
           </div>
         </section>
 
