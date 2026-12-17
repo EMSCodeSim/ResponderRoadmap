@@ -38,10 +38,12 @@ expect_page "$BASE/pricing"
 expect_page "$BASE/department-interest"
 
 HOMEPAGE_HTML=$(curl -fsS "$BASE/")
-echo "$HOMEPAGE_HTML" | grep -q 'Connect field training to verified department qualifications.' || { echo 'Homepage missing qualification tracking headline'; exit 1; }
-echo "$HOMEPAGE_HTML" | grep -q 'The dashboard and member app share one department training record.' || { echo 'Homepage missing dashboard and app relationship section'; exit 1; }
+grep -Eq '<h1[^>]*>Task Books for Fire &amp; EMS</h1>' <<< "$HOMEPAGE_HTML" || { echo 'Homepage missing Fire and EMS Task Books headline'; exit 1; }
+grep -Fq 'Your training officer sees the same record on the department dashboard.' <<< "$HOMEPAGE_HTML" || { echo 'Homepage missing dashboard and app relationship section'; exit 1; }
 HOMEPAGE_VISIBLE=$(printf '%s' "$HOMEPAGE_HTML" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')
-grep -Eq '<a[^>]*href="/demo"[^>]*>[^<]*Department Demo' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing demo CTA'; exit 1; }
+grep -Eq '<a[^>]*href="#workflow"[^>]*>View a sample Task Book' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing sample Task Book link'; exit 1; }
+grep -Fq 'Driver / Operator Task Book' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing sample Task Book'; exit 1; }
+grep -Eq '<a[^>]*href="/demo"[^>]*>Try the department demo' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing demo CTA'; exit 1; }
 grep -Eq '<a[^>]*href="mailto:EMSCodeSim@gmail\.com\?subject=%5BResponder%20Roadmap%5D%20Support"[^>]*>EMSCodeSim@gmail\.com</a>' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing correct support email link'; exit 1; }
 ok 'homepage public support email and subject'
 ok 'homepage Training Officer positioning without embedded pricing'
