@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, CalendarCheck, ClipboardList, LayoutDashboard, Menu, Settings, ShieldCheck, TrendingUp, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { GOOGLE_PLAY_URL } from "@/lib/app-store-links";
 import { api } from "@/lib/api";
 import { DEMO_DEPARTMENT_ID, DEMO_WALKS, type DemoWalkKey } from "@/lib/demo-accounts";
 import { ROLE_LABELS, type Role } from "@/lib/constants";
@@ -131,6 +132,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {platformAdmin ? <Link href="/platform-admin" onClick={() => setOpen(false)} className={cx("mb-1 flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold", pathname.startsWith("/platform-admin") || pathname.startsWith("/interest-list") ? "bg-fire text-white" : "text-white/75 hover:bg-white/10 hover:text-white")}><LayoutDashboard size={18} />Master Admin</Link> : null}
           {settingsVisible ? <Link href="/settings" onClick={() => setOpen(false)} aria-current={settingsActive ? "page" : undefined} className={cx("mb-1 flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold", settingsActive ? "bg-fire text-white" : "text-white/75 hover:bg-white/10 hover:text-white")}><Settings size={18} />{session?.role === "TRAINING_OFFICER" || session?.role === "DEPARTMENT_ADMINISTRATOR" ? "Admin" : session?.role === "MEMBER" ? "My Profile" : "Settings"}</Link> : null}
           {session?.role === "MEMBER" ? <a href={APP_STORE_URL} target="_blank" rel="noreferrer" className="mb-1 flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold text-white/75 hover:bg-white/10 hover:text-white"><BookOpen size={18} />Download iPhone App</a> : null}
+          {session?.role === "MEMBER" ? <a href={GOOGLE_PLAY_URL} target="_blank" rel="noreferrer" className="mb-1 flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold text-white/75 hover:bg-white/10 hover:text-white"><BookOpen size={18} />Get the Android app</a> : null}
           <div className="mt-3 border-t border-white/10 pt-3 text-sm font-semibold">{session?.name ?? "…"}</div>
           <div className="text-xs text-white/60">{session?.departmentName ?? "No department"}</div>
           <div className="mt-1 text-xs font-semibold text-white/80">{session?.role ? ROLE_LABELS[session.role] : ""}{session?.rank ? ` · ${session.rank}` : ""}</div>
@@ -139,7 +141,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <label className="block"><span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-white/50">View as</span>
                 <select value={demoWalk} disabled={demoSwitching} onChange={(event) => void switchDemoPerspective(event.target.value as DemoWalkKey)} className="min-h-10 w-full rounded-md border border-white/15 bg-navy-800 px-3 text-sm font-semibold text-white outline-none disabled:opacity-60"><option value="to">Training Officer</option><option value="member">Firefighter</option><option value="evaluator">Evaluator</option></select>
               </label>
-              <a href="https://apps.apple.com/us/app/responder-roadmap/id6800092347" target="_blank" rel="noreferrer" className="flex min-h-10 items-center justify-center rounded-md border border-white/20 px-3 text-center text-xs font-semibold text-white/80 hover:bg-white/10 hover:text-white">Download the iPhone app</a>
+              <a href={APP_STORE_URL} target="_blank" rel="noreferrer" className="flex min-h-10 items-center justify-center rounded-md border border-white/20 px-3 text-center text-xs font-semibold text-white/80 hover:bg-white/10 hover:text-white">Download the iPhone app</a>
+              <a href={GOOGLE_PLAY_URL} target="_blank" rel="noreferrer" className="flex min-h-10 items-center justify-center rounded-md border border-white/20 px-3 text-center text-xs font-semibold text-white/80 hover:bg-white/10 hover:text-white">Get it on Google Play</a>
             </div>
           ) : null}
           <button onClick={logout} className="mt-3 min-h-10 w-full rounded-md bg-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/15">Sign out</button>
