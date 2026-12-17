@@ -41,11 +41,11 @@ HOMEPAGE_HTML=$(curl -fsS "$BASE/")
 grep -Eq '<h1[^>]*>Task Books for Fire &amp; EMS</h1>' <<< "$HOMEPAGE_HTML" || { echo 'Homepage missing Fire and EMS Task Books headline'; exit 1; }
 grep -Fq 'Your training officer sees the same record on the department dashboard.' <<< "$HOMEPAGE_HTML" || { echo 'Homepage missing dashboard and app relationship section'; exit 1; }
 HOMEPAGE_VISIBLE=$(printf '%s' "$HOMEPAGE_HTML" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')
-grep -Eq '<a[^>]*href="#workflow"[^>]*>View a sample Task Book' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing sample Task Book link'; exit 1; }
+grep -Eq '<a[^>]*href="#workflow"[^>]*>Try a Task Book' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing sample Task Book link'; exit 1; }
 grep -Fq 'Driver / Operator Task Book' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing sample Task Book'; exit 1; }
 grep -Eq '<a[^>]*href="/demo"[^>]*>Try the department demo' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing demo CTA'; exit 1; }
 grep -Eq '<a[^>]*href="mailto:EMSCodeSim@gmail\.com\?subject=%5BResponder%20Roadmap%5D%20Support"[^>]*>EMSCodeSim@gmail\.com</a>' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing correct support email link'; exit 1; }
-for TOPIC in 'EMS skills night' 'Assignments and follow-up' 'Evaluations and approved roles' 'Certifications and renewals' 'Training hours and skill gaps' 'Reports and RMS entry' 'Responder AI help desk' 'Quick Log'; do
+for TOPIC in 'Review check ride 3' 'EMS skills night' 'Assignments and follow-up' 'Evaluations and approved roles' 'Certifications and renewals' 'Training hours and skill gaps' 'Reports and RMS entry' 'Responder AI help desk' 'Quick Log'; do
   grep -Fq "$TOPIC" <<< "$HOMEPAGE_VISIBLE" || { echo "Missing homepage topic: $TOPIC"; exit 1; }
 done
 ok 'homepage department tools and personal career records'

@@ -1,3 +1,4 @@
+import { TaskBookDemo } from "./TaskBookDemo";
 import Image from "next/image";
 import styles from "./landing.module.css";
 import { BrandLockup } from "@/components/brand";
@@ -28,38 +29,27 @@ export function LandingPage() {
             <h1>Task Books for Fire &amp; EMS</h1>
             <p>Track each skill and sign-off in a digital Task Book. Run drills, record CE hours and see who’s qualified for each role on your crew.</p>
             <div className={styles.actions}>
-              <TrackedLink href="/demo" event="homepage_demo_clicked" className={styles.button}>
-                Try the department demo <span aria-hidden="true">→</span>
-              </TrackedLink>
+              <a href="#workflow" className={styles.button}>Try a Task Book <span aria-hidden="true">↓</span></a>
+              <TrackedLink href="/demo" event="homepage_demo_clicked">Try the department demo</TrackedLink>
+            </div>
+            <div className={styles.shortcuts}>
               <TrackedLink href={HOMEPAGE_APP_STORE_URL} event="homepage_iphone_app_clicked">
                 Get the iPhone app
               </TrackedLink>
-            </div>
-            <div className={styles.shortcuts}>
-              <a href="#workflow">View a sample Task Book <span aria-hidden="true">↓</span></a>
               <a href="#platform">Department tools <span aria-hidden="true">↓</span></a>
             </div>
           </div>
         </section>
 
-        <section id="workflow" className={styles.band}>
+        <section id="workflow" className={styles.band} aria-labelledby="demo-title">
           <div className={styles.split}>
             <div>
-              <p className={styles.label}>Engine 24 · Sample record</p>
-              <h2>Driver / Operator Task Book</h2>
-              <p>Start with a template, import your department’s PDF or build a Task Book from scratch. Set the number of times each skill must be demonstrated and keep a dated sign-off for each attempt.</p>
-              <p>Reyes finished three check rides. The last one still needs an evaluator’s signature before the department can approve the qualification.</p>
+              <p className={styles.label}>60-second demo · Engine 24</p>
+              <h2 id="demo-title">Driver / Operator Task Book</h2>
+              <p>Is Reyes cleared to drive? You’re the evaluator. Review the last check ride, then see what the training officer still needs to approve.</p>
+              <p className={styles.disclaimer}>Fictional record. No login required. Nothing is saved.</p>
             </div>
-            <div className={styles.record}>
-              <h3>A. Reyes <small>Engine 24</small></h3>
-              <dl>
-                <div><dt>Apparatus inspection</dt><dd>Signed off</dd></div>
-                <div><dt>Cone course</dt><dd>Signed off</dd></div>
-                <div><dt>Check rides 1 and 2</dt><dd>Signed off</dd></div>
-                <div><dt>Check ride 3 of 3</dt><dd>Awaiting review</dd></div>
-                <div><dt>Qualification</dt><dd>Pending</dd></div>
-              </dl>
-            </div>
+            <TaskBookDemo />
           </div>
         </section>
 
@@ -120,7 +110,7 @@ export function LandingPage() {
             </details>
             <details>
               <summary>Templates and training resources</summary>
-              <p>Reuse Task Books, Assignments and Training Sheets across recruit classes. Save grading systems, checklists and CE categories. Find drills and study material through FireOpsSim and EMSCodeSim.</p>
+              <p>Import a Task Book PDF, build your own or start from a template. Set the number of repetitions and track dated sign-offs. Reuse Assignments and Training Sheets across recruit classes. Save grading systems, checklists and CE categories. Find drills and study material through FireOpsSim and EMSCodeSim.</p>
             </details>
             <details>
               <summary>Responder AI help desk</summary>
