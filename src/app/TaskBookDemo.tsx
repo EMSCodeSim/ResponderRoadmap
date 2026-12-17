@@ -1,86 +1,94 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { trackOnce } from "@/lib/analytics";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { TaskBookProgressCard, AssignmentSections } from "@/components/task-book-record";
+import { EvaluationActions, type EvaluationDecision } from "@/components/evaluation-actions";
+import { Button, Card } from "@/components/ui";
 import { TrackedLink } from "@/components/marketing/TrackedLink";
-import styles from "./landing.module.css";
+import { trackOnce } from "@/lib/analytics";
 
-type Stage = "book" | "review" | "returned" | "final" | "approved";
-
-const headings: Record<Stage, string> = {
-  book: "One check ride left to review",
-  review: "Check ride 3 of 3",
-  returned: "More practice requested",
-  final: "Ready for department review",
-  approved: "Qualified to drive Engine 24",
-};
+const dates = ["2026-06-03T18:15:00Z", "2026-06-07T18:15:00Z", "2026-06-10T18:15:00Z"];
+const title = "Driver / Operator Task Book";
+const member = "Alex Morgan";
+const submittedAt = "2026-06-10T18:00:00Z";
 
 export function TaskBookDemo() {
-  const [stage, setStage] = useState<Stage>("book");
-  const record = useRef<HTMLDivElement>(null);
-  const count = stage === "final" || stage === "approved" ? 5 : 4;
-
-  function show(next: Stage) {
-    setStage(next);
-    if (next === "review") trackOnce("task_book_demo_started");
-    if (next === "approved") trackOnce("task_book_demo_completed");
-    // Keep the next decision in view for keyboard and small-screen users.
-    requestAnimationFrame(() => record.current?.focus());
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [attested, setAttested] = useState(false);
+  const [decision, setDecision] = useState<EvaluationDecision | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (open) dialog.current?.showModal();
+  }, [open]);
+  const approved = decision === "APPROVED";
+  const returned = decision === "NEEDS_REMEDIATION";
+  const pending = !approved && !returned;
+  const row = {
+    id: "sample", memberName: member, taskBookTitle: title,
+    progress: approved ? 100 : 67, complete: approved ? 3 : 2,
+    totalRequired: 3, pendingApproval: pending ? 1 : 0,
+    status: approved ? "COMPLETE" : returned ? "IN_PROGRESS" : "AWAITING_SIGN_OFF",
+    dueDate: null,
+  };
+  const section = {
+    id: "driving", title: "Road check rides", description: "",
+    complete: row.complete, total: 3,
+    requirements: [1, 2, 3].map((ride) => ({
+      id: String(ride), title: `Supervised check ride ${ride}`,
+      description: "", isRequired: true, repetitionsRequired: 1,
+      completion: {
+        status: ride < 3 || approved ? "APPROVED" : returned ? "RETURNED" : "SUBMITTED",
+        memberNotes: ride < 3 ? "" : "Third check ride completed on Engine 24 with Lt. Lee.",
+        submittedAt: ride === 3 ? submittedAt : null, completedAt: ride <= row.complete ? dates[ride - 1] : null,
+        repetitionCount: ride <= row.complete ? 1 : 0,
+        signOffs: ride <= row.complete ? [{
+          id: String(ride), result: "APPROVED", approvalLevel: "EVALUATOR",
+          notes: ride === 3 ? note : "", evaluatorName: "Sam Lee",
+          signedAt: dates[ride - 1],
+        }] : [],
+        attempts: ride === 3 && decision && !approved ? [{
+          id: "attempt", result: decision, comments: note,
+          evaluatorName: "Sam Lee", signedAt: "2026-06-10T18:15:00Z",
+        }] : [],
+      },
+    })),
+  };
+  function reset() {
+    setNote(""); setAttested(false); setDecision(null);
   }
-
-  return (
-    <div className={styles.record} ref={record} tabIndex={-1} role="group" aria-labelledby="demo-step">
-      <div className={styles.member}>
-        <strong>A. Reyes</strong>
-        <span aria-live="polite">{count} of 5 signed off</span>
-      </div>
-      <progress aria-label="Task Book sign-offs" max={5} value={count} />
-      <h3 id="demo-step">{headings[stage]}</h3>
-      {stage === "book" && (
-        <>
-          <dl>
-            <div><dt>Apparatus inspection</dt><dd>Signed off</dd></div>
-            <div><dt>Cone course</dt><dd>Signed off</dd></div>
-            <div><dt>Check rides 1 and 2</dt><dd>Signed off</dd></div>
-            <div><dt>Check ride 3</dt><dd>Needs review</dd></div>
-          </dl>
-          <button type="button" onClick={() => show("review")}>Review check ride 3 →</button>
-        </>
-      )}
-      {stage === "review" && (
-        <>
-          <p><strong>Evaluator notes · Dec 12</strong></p>
-          <p>Reyes completed the assigned route without coaching, checked clearance at each turn and parked the engine with a spotter.</p>
-          <p>The department requires a complete route and parking without coaching.</p>
-          <div className={styles.choices}>
-            <button type="button" onClick={() => show("final")}>Sign off ride</button>
-            <button type="button" className={styles.secondary} onClick={() => show("returned")}>Request more practice</button>
+  return <>
+    <TaskBookProgressCard row={row} onOpen={() => {
+      trackOnce("task_book_demo_started");
+      setOpen(true);
+    }} />
+    {open && createPortal(
+      <dialog ref={dialog} onClose={() => setOpen(false)}
+        aria-labelledby="sample-book-title"
+        className="m-auto max-h-[92dvh] w-[94%] max-w-4xl overflow-auto overscroll-contain rounded-xl bg-canvas p-4 text-navy-900 backdrop:bg-navy-950/60 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="sample-book-title" className="display text-2xl font-bold">{member} · {title}</h2>
+            <p className="text-sm text-navy-600">Practice only. No signature or department record is saved. Use fictional comments.</p>
           </div>
-        </>
-      )}
-      {stage === "returned" && (
-        <>
-          <p>Reyes keeps the first four sign-offs. The third ride stays open for another attempt, and the training officer can see who needs follow-up.</p>
-          <p><strong>Driver qualification pending</strong></p>
-          <button type="button" onClick={() => show("review")}>Review the ride again</button>
-        </>
-      )}
-      {stage === "final" && (
-        <>
-          <p>You signed off the third ride. All five requirements are complete. Reyes still needs department approval to drive.</p>
-          <p><strong>Now act as the training officer.</strong> In this example, all required credentials are current.</p>
-          <button type="button" onClick={() => show("approved")}>Approve qualification</button>
-        </>
-      )}
-      {stage === "approved" && (
-        <>
-          <p>The department has approved Reyes as a Driver / Operator. The member record shows all five sign-offs and the final decision.</p>
-          <TrackedLink href="/register?source=task-book-demo" event="signup_clicked">Create a free account for your crew →</TrackedLink>
-        </>
-      )}
-      {stage !== "book" && (
-        <button type="button" className={styles.reset} onClick={() => show("book")}>Start over</button>
-      )}
-    </div>
-  );
+          <Button variant="secondary" onClick={() => dialog.current?.close()}>Close</Button>
+        </div>
+        <AssignmentSections data={{ sections: [section] }} />
+        <Card className="mt-4 p-4">
+          {decision ? <>
+            <p role="status" className="font-semibold">{approved ? "All three rides approved." : returned ? "Returned for improvement. Two rides remain approved." : "No sign-off recorded. The ride still needs review."}</p>
+            <div className="mt-4 flex flex-wrap items-center gap-4">
+              <Button variant="secondary" onClick={reset}>Start over</Button>
+              <TrackedLink href="/register?source=task-book-demo" event="signup_clicked" className="font-semibold text-fire underline">Create Free Account →</TrackedLink>
+            </div>
+          </> : <EvaluationActions note={note} setNote={setNote} attested={attested}
+            setAttested={setAttested} busy={false} blocked={false}
+            evaluate={(result) => {
+              setDecision(result);
+              trackOnce("task_book_demo_completed");
+            }} />}
+        </Card>
+      </dialog>, document.body)}
+  </>;
 }

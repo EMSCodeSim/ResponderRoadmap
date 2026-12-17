@@ -46,7 +46,7 @@ grep -Eq '<a[^>]*href="#workflow"[^>]*>Try a Task Book' <<< "$HOMEPAGE_VISIBLE" 
 grep -Fq 'Driver / Operator Task Book' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing sample Task Book'; exit 1; }
 grep -Eq '<a[^>]*href="/demo"[^>]*>Try the department demo' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing demo CTA'; exit 1; }
 grep -Eq '<a[^>]*href="mailto:EMSCodeSim@gmail\.com\?subject=%5BResponder%20Roadmap%5D%20Support"[^>]*>EMSCodeSim@gmail\.com</a>' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing correct support email link'; exit 1; }
-for TOPIC in 'Review check ride 3' 'EMS skills night' 'Assignments and follow-up' 'Evaluations and approved roles' 'Certifications and renewals' 'Training hours and skill gaps' 'Reports and RMS entry' 'Responder AI help desk' 'Quick Log'; do
+for TOPIC in 'Open member progress' 'Open Training Sheets in the demo department' 'Assignments and follow-up' 'Evaluations and approved roles' 'Certifications and renewals' 'Training hours and skill gaps' 'Reports and RMS entry' 'Responder AI help desk' 'Quick Log'; do
   grep -Fq "$TOPIC" <<< "$HOMEPAGE_VISIBLE" || { echo "Missing homepage topic: $TOPIC"; exit 1; }
 done
 ok 'homepage department tools and personal career records'
@@ -77,7 +77,9 @@ if echo "$INTEREST_VISIBLE" | grep -Eq '\$[0-9]|Station|Founding Department'; th
 ok 'department testing interest path without prices'
 DEMO=$(curl -fsS "$BASE/demo")
 echo "$DEMO" | grep -q 'Welcome to the Responder Roadmap Department Demo' || { echo 'Demo missing start screen'; exit 1; }
-ok 'guided department demo start screen'
+grep -Fq 'Open member progress' <<< "$DEMO" || { echo 'Missing shared Task Book preview'; exit 1; }
+if grep -Eq 'dashboard-phone-artwork|Sample Training Sheet|Review check ride 3|Pine Ridge Fire Rescue' <<< "$HOMEPAGE_VISIBLE $DEMO"; then echo 'Found retired dashboard mockup'; exit 1; fi
+ok 'department demo with dashboard components'
 curl -sS -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/public/events" -H 'Content-Type: application/json' -d '{"event":"homepage_demo_clicked"}' | grep -q '204' || { echo 'public events did not accept homepage_demo_clicked'; exit 1; }
 ok 'public marketing event'
 

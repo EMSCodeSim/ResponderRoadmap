@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { DEMO_WALKS, type DemoWalkKey } from "@/lib/demo-accounts";
+import { trackOnce } from "@/lib/analytics";
 import { Button } from "@/components/ui";
 
 export function WalkDemoButton({
@@ -33,6 +34,7 @@ export function WalkDemoButton({
         method: "POST",
         body: JSON.stringify({ walk }),
       });
+      trackOnce("demo_started");
       router.push(result.needsDepartment ? "/onboarding" : account.next);
       router.refresh();
     } catch (err) {

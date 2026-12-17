@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime, relativeTime } from "@/lib/dates";
 import { STEP_RATING_LABELS, STEP_RATINGS } from "@/lib/constants";
-import { TASKBOOK_ATTESTATION_TEXT } from "@/lib/taskbook-attestation";
+import { EvaluationActions } from "@/components/evaluation-actions";
 import { normalizeEvaluationView, type EvaluationWorkspaceView } from "@/lib/evaluation-routing";
 import { Badge, Button, Card, EmptyState, Field, Flash, Input, PageHeader, TextArea } from "@/components/ui";
 
@@ -604,48 +604,11 @@ function EvaluateInner() {
                   ) : null}
                 </div>
               ) : null}
-              {showActions ? (
-                <Field label="Evaluator comments">
-                  <TextArea value={note} onChange={(e) => setNote(e.target.value)} />
-                </Field>
-              ) : null}
-
-              {showActions ? (
-                <label
-                  id="field-evaluation-attestation"
-                  className="mt-4 flex cursor-pointer items-start gap-3 rounded-md border border-navy-200 bg-navy-50 p-4"
-                >
-                  <input
-                    type="checkbox"
-                    className="mt-1 h-5 w-5 shrink-0"
-                    checked={attested}
-                    onChange={(e) => setAttested(e.target.checked)}
-                  />
-                  <span>
-                    <span className="block font-semibold text-navy-900">I verify this completion</span>
-                    <span className="mt-1 block text-xs leading-relaxed text-navy-600">{TASKBOOK_ATTESTATION_TEXT}</span>
-                  </span>
-                </label>
-              ) : null}
-
-              {showActions ? (
-                <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                  <Button
-                    className="min-h-16 text-base"
-                    variant="success"
-                    disabled={busy || critical.length > 0 || !attested || selected.evaluationSteps.some((step) => steps[step.id] !== "MEETS") || (selected.sameReviewerConflict && (!selected.sameReviewerOverrideAllowed || !sameReviewerOverride || !overrideReason.trim()))}
-                    onClick={() => evaluate("APPROVED")}
-                  >
-                    Approve & Sign
-                  </Button>
-                  <Button className="min-h-16 text-base" variant="danger" disabled={busy} onClick={() => evaluate("NEEDS_REMEDIATION")}>
-                    Return for Improvement
-                  </Button>
-                  <Button className="min-h-16 text-base" variant="secondary" disabled={busy} onClick={() => evaluate("NOT_EVALUATED")}>
-                    Not Evaluated
-                  </Button>
-                </div>
-              ) : null}
+              {showActions ? <EvaluationActions
+                note={note} setNote={setNote} attested={attested} setAttested={setAttested}
+                busy={busy} evaluate={evaluate}
+                blocked={Boolean(critical.length > 0 || selected.evaluationSteps.some((step) => steps[step.id] !== "MEETS") || (selected.sameReviewerConflict && (!selected.sameReviewerOverrideAllowed || !sameReviewerOverride || !overrideReason.trim())))}
+              /> : null}
               {showActions && critical.length ? <p className="mt-2 text-sm text-danger">A critical failure is marked. This attempt cannot pass.</p> : null}
               {showActions && selected.evaluationSteps.some((step) => !steps[step.id]) ? <p className="mt-2 text-sm text-navy-600">Rate each criterion explicitly before signing. Unrated criteria are not assumed to pass.</p> : null}
               {showActions && !attested && !critical.length ? <p className="mt-2 text-sm text-navy-500">Check “I verify this completion” to enable Approve & Sign.</p> : null}

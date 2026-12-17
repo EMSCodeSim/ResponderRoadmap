@@ -1,5 +1,4 @@
 import { TaskBookDemo } from "./TaskBookDemo";
-import Image from "next/image";
 import styles from "./landing.module.css";
 import { BrandLockup } from "@/components/brand";
 import { TrackedLink } from "@/components/marketing/TrackedLink";
@@ -46,12 +45,12 @@ export function LandingPage() {
         <section id="workflow" className={styles.band} aria-labelledby="demo-title">
           <div className={styles.split}>
             <div>
-              <p className={styles.label}>60-second demo · Engine 24</p>
+              <p className={styles.label}>Digital Task Books · 60-second demo</p>
               <h2 id="demo-title">Driver / Operator Task Book</h2>
-              <p>Is Reyes cleared to drive? You’re the evaluator. Review the last check ride, then see what the training officer still needs to approve.</p>
-              <p className={styles.disclaimer}>Fictional record. No login required. Nothing is saved.</p>
+              <p>Open Alex Morgan’s progress and review the third check ride. Try approving it or returning it for more practice.</p>
+              <p className={styles.disclaimer}>Dashboard controls with fictional data. No login or real signature required.</p>
             </div>
-            <TaskBookDemo />
+            <div className={styles.portal}><TaskBookDemo /></div>
           </div>
         </section>
 
@@ -60,20 +59,10 @@ export function LandingPage() {
             <p className={styles.label}>Training Sheets</p>
             <h2>One roster for the whole drill.</h2>
             <p>Start a class from a saved template. Add members from your roster or let them scan a QR code when they arrive.</p>
-            <p>Give each skill station a checklist and a proctor. Record individual scores, attendance and continuing education hours, then approve the sheet. Your department uses the completed sheet to enter training in its existing RMS.</p>
           </div>
-          <div className={styles.sheet}>
-            <p className={styles.label}>Sample Training Sheet</p>
-            <h3>EMS skills night</h3>
-            <p>Station 24 · B shift · 18:00–20:00</p>
-            <dl>
-              <div><dt>Attendance</dt><dd>8 of 9 present</dd></div>
-              <div><dt>Patient assessment</dt><dd>8 passed</dd></div>
-              <div><dt>Airway skills</dt><dd>7 passed, 1 retest</dd></div>
-              <div><dt>CE categories</dt><dd>Medical 1 hr · Airway 1 hr</dd></div>
-            </dl>
-            <p>Instructor note</p>
-            <blockquote>Schedule an airway retest and a makeup session for the member who missed class.</blockquote>
+          <div>
+            <p>Give each skill station a checklist and a proctor. Record individual scores, attendance and continuing education hours, then approve the sheet. Your department uses the completed sheet to enter training in its existing RMS.</p>
+            <TrackedLink href="/demo#training" event="homepage_demo_clicked">Open Training Sheets in the demo department →</TrackedLink>
           </div>
         </section>
 
@@ -127,11 +116,12 @@ export function LandingPage() {
             <h2>Bring your Task Book to the drill.</h2>
             <p>Log a skill and request a signature from your phone. Your training officer sees the same record on the department dashboard.</p>
             <p>Join a class by QR code, check your assignments and keep track of upcoming renewals.</p>
+          </div>
+          <div>
             <h3>Using Roadmap on your own?</h3>
             <p>No department code is needed. Choose a career goal, build a personal Task Book and use Quick Log to record classes, teaching time and field experience. Keep certificates and job history together for your next promotion review.</p>
             <TrackedLink href={APP_STORE_URL} event="homepage_iphone_app_clicked">Download for iPhone ↗</TrackedLink>
           </div>
-          <Image src="/showcase/dashboard-phone-artwork.jpg" alt="Responder Roadmap department dashboard and member app" width={1672} height={941} unoptimized />
         </section>
 
         <section className={styles.split} id="founder">
