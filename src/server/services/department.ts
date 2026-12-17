@@ -103,7 +103,10 @@ export async function listInvitations(ctx: AuthContext) {
   });
 }
 
+const manualInvitationDelivery = { status: "MANUAL", message: "No email was sent. Copy the invitation to share it yourself." } as const;
+
 type InvitationInput = {
+  manual?: boolean;
   email?: string;
   role?: Role;
   rank?: string;
@@ -218,7 +221,7 @@ export async function createInvitation(
 ) {
   assertPermission(ctx, "invitations.write");
   const invitation = await savePendingInvitation(ctx, cleanInvitationInput(raw));
-  const delivery = await sendInvitationEmail(invitationEmailDetails(ctx, invitation));
+  const delivery = raw.manual === true ? manualInvitationDelivery : await sendInvitationEmail(invitationEmailDetails(ctx, invitation));
   await writeAudit(ctx, "invitation.created", "Invitation", invitation.id, {
     email: invitation.email,
     role: invitation.role,
@@ -227,7 +230,7 @@ export async function createInvitation(
   return { ...invitation, delivery };
 }
 
-export async function resendInvitation(ctx: AuthContext, invitationId: string) {
+export async function resendInvitation(ctx: AuthContext, invitationId: string, manual = false) {
   assertPermission(ctx, "invitations.write");
   const existing = await prisma.invitation.findFirst({
     where: { id: invitationId, departmentId: ctx.departmentId },
@@ -241,8 +244,8 @@ export async function resendInvitation(ctx: AuthContext, invitationId: string) {
       expiresAt: new Date(Date.now() + 14 * 86_400_000),
     },
   });
-  const delivery = await sendInvitationEmail(invitationEmailDetails(ctx, invitation));
-  await writeAudit(ctx, "invitation.resent", "Invitation", invitation.id, { deliveryStatus: delivery.status });
+  const delivery = manual ? manualInvitationDelivery : await sendInvitationEmail(invitationEmailDetails(ctx, invitation));
+  await writeAudit(ctx, manual ? "invitation.renewed" : "invitation.resent", "Invitation", invitation.id, { deliveryStatus: delivery.status });
   return { ...invitation, delivery };
 }
 
@@ -261,7 +264,7 @@ export async function revokeInvitation(ctx: AuthContext, invitationId: string) {
   return updated;
 }
 
-export async function bulkCreateInvitations(ctx: AuthContext, raw: unknown) {
+export async function bulkCreateInvitations(ctx: AuthContext, raw: unknown, manual = false) {
   assertPermission(ctx, "invitations.write");
   if (!Array.isArray(raw) || raw.length === 0) throw new HttpError(400, "Add at least one CSV roster row.");
   if (raw.length > 250) throw new HttpError(400, "Import no more than 250 members at one time.");
@@ -273,7 +276,7 @@ export async function bulkCreateInvitations(ctx: AuthContext, raw: unknown) {
   }
   const invitations = [];
   for (const input of inputs) invitations.push(await savePendingInvitation(ctx, input));
-  const delivery = await sendInvitationEmailBatch(
+  const delivery = manual ? manualInvitationDelivery : await sendInvitationEmailBatch(
     invitations.map((invitation) => invitationEmailDetails(ctx, invitation)),
   );
   await writeAudit(ctx, "invitation.bulk_created", "Department", ctx.departmentId, {

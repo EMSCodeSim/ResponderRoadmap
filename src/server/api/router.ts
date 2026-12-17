@@ -599,11 +599,12 @@ export async function handleApi(req: Request, path: string[]) {
     }
     if (method === "POST" && match(path, "invitations/bulk")) {
       const body = await readBody(req);
-      return jsonOk(await department.bulkCreateInvitations(ctx, body.rows), 201);
+      return jsonOk(await department.bulkCreateInvitations(ctx, body.rows, body.manual === true), 201);
     }
     const invitationResend = match(path, "invitations/:id/resend");
     if (method === "POST" && invitationResend) {
-      return jsonOk(await department.resendInvitation(ctx, invitationResend.id));
+      const body = req.body ? await readBody(req) : {};
+      return jsonOk(await department.resendInvitation(ctx, invitationResend.id, body.manual === true));
     }
     const invitationRevoke = match(path, "invitations/:id/revoke");
     if (method === "POST" && invitationRevoke) {

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { CopyInviteText } from "@/components/CopyInviteText";
+import { departmentInviteText, personalInviteText } from "@/lib/member-invite-copy";
 import { api, ApiError } from "@/lib/api";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
 import type { Role } from "@/lib/constants";
@@ -10,10 +12,10 @@ type SetupDashboard = {
   personal?: boolean;
   summary: { activeMembers: number; activeTaskBooks: number; membersAssigned?: number };
 };
-type Department = { name: string; plan?: string; agencyType?: string; operationalCapabilitiesJson?: string };
+type Department = { name: string; joinCode: string; plan?: string; agencyType?: string; operationalCapabilitiesJson?: string };
 type Invitation = { id: string; email: string | null; role: Role; status: string; expiresAt: string };
 type Enrollment = { invitations: Invitation[]; pendingMembers: Array<{ id: string }> };
-type InviteResult = { token: string; delivery?: { status: string; message: string } };
+type InviteResult = { token: string; email: string | null };
 
 export default function GettingStartedPage() {
   const [onboarding, setOnboarding] = useState<{ answer: string; links: Array<{label: string; href: string}> } | null>(null);
@@ -22,7 +24,7 @@ export default function GettingStartedPage() {
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [inviteLink, setInviteLink] = useState("");
+  const [preparedInvite, setPreparedInvite] = useState<InviteResult | null>(null);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("MEMBER");
   const [busy, setBusy] = useState(false);
@@ -51,16 +53,14 @@ export default function GettingStartedPage() {
     setBusy(true);
     setError("");
     setMessage("");
-    setInviteLink("");
+    setPreparedInvite(null);
     try {
       const result = await api<InviteResult>("invitations", {
         method: "POST",
-        body: JSON.stringify({ email: email.trim(), role }),
+        body: JSON.stringify({ email: email.trim(), role, manual: true }),
       });
-      setMessage(result.delivery?.message || "Invitation created.");
-      if (result.delivery?.status !== "SENT" && result.token) {
-        setInviteLink(`${window.location.origin}/invite/${encodeURIComponent(result.token)}`);
-      }
+      setMessage("Personal invitation created. No email was sent.");
+      setPreparedInvite(result);
       setEmail("");
       await refresh();
     } catch (err) {
@@ -79,6 +79,7 @@ export default function GettingStartedPage() {
 
   const pendingInvitations = enrollment?.invitations.filter(item => item.status === "PENDING" && new Date(item.expiresAt).getTime() > Date.now()) ?? [];
   const pendingApprovals = enrollment?.pendingMembers.length ?? 0;
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 md:px-8">
@@ -108,14 +109,15 @@ export default function GettingStartedPage() {
       {<details className="rounded-xl border border-navy-200 bg-white p-5">
         <summary className="min-h-11 cursor-pointer content-center font-semibold text-navy-800">Invite members and manage enrollment</summary>
         <Card className="mt-5 p-6" >
-        <div id="invite-member"><h2 className="text-2xl font-bold text-navy-900">Invite your first team member</h2><p className="mt-2 text-sm text-navy-600">Invite a firefighter, evaluator, or officer. Existing department join requests still require approval.</p></div>
+        <div id="invite-member"><h2 className="text-2xl font-bold text-navy-900">Invite your first team member</h2><p className="mt-2 text-sm text-navy-600">Copy a department invitation and paste it into your own email. Join requests still require approval. For a specific role, create a personal invitation below.</p></div>
+        {enrollment && origin && department.joinCode ? <div className="mt-3"><CopyInviteText label="Copy invite and code" text={departmentInviteText(origin, department.name, department.joinCode)} /></div> : null}
         <form className="mt-5 grid gap-4 md:grid-cols-[1fr_1fr_auto] md:items-end" onSubmit={inviteMember}>
           <Field label="Work email"><Input type="email" value={email} onChange={event => setEmail(event.target.value)} required placeholder="member@department.gov" /></Field>
           <Field label="Department role"><Select value={role} onChange={event => setRole(event.target.value as Role)}><option value="MEMBER">Member</option><option value="INSTRUCTOR">Instructor</option><option value="EVALUATOR">Captain / Evaluator</option><option value="TRAINING_OFFICER">Training Officer</option><option value="DEPARTMENT_ADMINISTRATOR">Administrator</option></Select></Field>
-          <Button type="submit" disabled={busy}>{busy ? "Inviting…" : "Send invitation"}</Button>
+          <Button type="submit" disabled={busy}>{busy ? "Creating…" : "Create personal invitation to copy"}</Button>
         </form>
         {message ? <p role="status" className="mt-3 text-sm text-navy-700">{message}</p> : null}
-        {inviteLink ? <p className="mt-2 break-all text-sm text-navy-700">Email delivery was not confirmed. Share this invitation securely: <a className="font-semibold text-fire underline" href={inviteLink}>{inviteLink}</a></p> : null}
+        {preparedInvite && origin ? <div className="mt-2"><CopyInviteText key={preparedInvite.token} label="Copy personal invitation" text={personalInviteText(origin, department.name, preparedInvite.token, preparedInvite.email)} /></div> : null}
         {enrollment ? <div className="mt-6 rounded-lg border border-navy-200 bg-navy-50 p-4"><div className="flex flex-wrap justify-between gap-2"><h3 className="font-bold text-navy-900">Enrollment status</h3><Link href="/enrollment" className="text-sm font-semibold text-fire underline">Manage invitations and approvals</Link></div><p className="mt-2 text-sm text-navy-600">{pendingInvitations.length} pending invitation{pendingInvitations.length === 1 ? "" : "s"} · {pendingApprovals} join request{pendingApprovals === 1 ? "" : "s"} awaiting approval</p>{pendingInvitations.length ? <ul className="mt-3 space-y-2">{pendingInvitations.slice(0, 5).map(item => <li key={item.id} className="flex flex-wrap justify-between gap-2 text-sm text-navy-700"><span className="break-all">{item.email || "Invitation link"}</span><span className="text-amber-800">Awaiting acceptance</span></li>)}</ul> : null}</div> : null}
         <div className="mt-5 flex flex-wrap gap-4 text-sm"><Link href="/members" className="font-semibold text-fire underline">People and evaluator management</Link><Link href="/enrollment" className="font-semibold text-fire underline">Join codes and CSV import</Link></div>
         </Card>

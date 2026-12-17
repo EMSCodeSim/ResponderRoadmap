@@ -25,6 +25,20 @@ APP_LOGIN=$(curl -fsS -H 'Content-Type: application/json' -X POST "$BASE/api/v1/
 APP_TOKEN=$(echo "$APP_LOGIN" | jq -r '.data.token')
 [[ -n "$APP_TOKEN" && "$APP_TOKEN" != null ]]
 
+echo 'GOLDEN: officers can prepare and renew an invitation without sending email'
+INVITES="$BASE/api/v1/invitations"
+expect_member_status 403 -X POST "$INVITES" -d '{"email":"qa-copy-invite@example.invalid","role":"MEMBER","manual":true}'
+INVITE=$(admin -X POST "$INVITES" -d '{"email":"qa-copy-invite@example.invalid","role":"MEMBER","manual":true}')
+echo "$INVITE" | jq -e '.data.status == "PENDING" and .data.delivery.status == "MANUAL" and .data.email == "qa-copy-invite@example.invalid" and (.data.token | length > 0)' >/dev/null
+INVITE_ID=$(echo "$INVITE" | jq -r '.data.id')
+INVITE_TOKEN=$(echo "$INVITE" | jq -r '.data.token')
+admin -X POST "$INVITES/$INVITE_ID/resend" -d '{"manual":true}' | jq -e --arg original "$INVITE_TOKEN" '.data.status == "PENDING" and .data.delivery.status == "MANUAL" and .data.token != $original' >/dev/null
+admin -X POST "$INVITES/$INVITE_ID/revoke" -d '{}' | jq -e '.data.status == "REVOKED"' >/dev/null
+BULK_INVITE=$(admin -X POST "$INVITES/bulk" -d '{"rows":[{"email":"qa-copy-roster@example.invalid","role":"MEMBER"}],"manual":true}')
+echo "$BULK_INVITE" | jq -e '.data.count == 1 and .data.delivery.status == "MANUAL"' >/dev/null
+BULK_ID=$(echo "$BULK_INVITE" | jq -r '.data.invitations[0].id')
+admin -X POST "$INVITES/$BULK_ID/revoke" -d '{}' | jq -e '.data.status == "REVOKED"' >/dev/null
+
 echo 'GOLDEN: qualification evidence must not auto-authorize a member'
 TYPE=$(admin -X POST "$BASE/api/v1/credential-types" -d '{"name":"QA Golden Workflow Credential"}')
 TYPE_ID=$(echo "$TYPE" | jq -r '.data.id')
