@@ -38,30 +38,38 @@ expect_page "$BASE/pricing"
 expect_page "$BASE/department-interest"
 
 HOMEPAGE_HTML=$(curl -fsS "$BASE/")
-grep -Eq '<h1[^>]*>Task Books for Fire &amp; EMS</h1>' <<< "$HOMEPAGE_HTML" || { echo 'Homepage missing Fire and EMS Task Books headline'; exit 1; }
+grep -Eq '<h1[^>]*>Digital Task Books <span>for Fire &amp; EMS</span></h1>' <<< "$HOMEPAGE_HTML" || { echo 'Homepage missing Fire and EMS Task Books headline'; exit 1; }
 grep -Fq 'Your training officer sees the same record on the department dashboard.' <<< "$HOMEPAGE_HTML" || { echo 'Homepage missing dashboard and app relationship section'; exit 1; }
 HOMEPAGE_VISIBLE=$(printf '%s' "$HOMEPAGE_HTML" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')
-grep -Eq '<a[^>]*href="#workflow"[^>]*>View a sample Task Book' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing sample Task Book link'; exit 1; }
+grep -Fq 'Responder Roadmap is not an RMS.' <<< "${HOMEPAGE_VISIBLE%%</section>*}" || { echo 'Homepage hero missing RMS clarification'; exit 1; }
+grep -Eq '<a[^>]*href="#workflow"[^>]*>Try a Task Book' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing sample Task Book link'; exit 1; }
 grep -Fq 'Driver / Operator Task Book' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing sample Task Book'; exit 1; }
 grep -Eq '<a[^>]*href="/demo"[^>]*>Try the department demo' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing demo CTA'; exit 1; }
 grep -Eq '<a[^>]*href="mailto:EMSCodeSim@gmail\.com\?subject=%5BResponder%20Roadmap%5D%20Support"[^>]*>EMSCodeSim@gmail\.com</a>' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing correct support email link'; exit 1; }
+for TOPIC in 'Open member progress' 'Open Training Sheets in the demo department' 'Assignments and follow-up' 'Evaluations and approved roles' 'Certifications and renewals' 'Training hours and skill gaps' 'Reports and RMS entry' 'Responder AI help desk' 'Quick Log'; do
+  grep -Fq "$TOPIC" <<< "$HOMEPAGE_VISIBLE" || { echo "Missing homepage topic: $TOPIC"; exit 1; }
+done
+ok 'homepage department tools and personal career records'
 ok 'homepage public support email and subject'
 ok 'homepage Training Officer positioning without embedded pricing'
-for PAGE in "$BASE/" "$BASE/demo" "$BASE/login" "$BASE/register" "$BASE/department-interest" "$BASE/pricing"; do
+grep -Fq 'href="/register?source=homepage"' <<< "$HOMEPAGE_VISIBLE" || { echo 'Missing free signup'; exit 1; }
+grep -Fq 'href="/pricing"' <<< "$HOMEPAGE_VISIBLE" || { echo 'Missing pricing link'; exit 1; }
+for PAGE in "$BASE/" "$BASE/demo" "$BASE/login" "$BASE/department-interest"; do
   HTML=$(curl -fsS "$PAGE")
   VISIBLE=$(printf '%s' "$HTML" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')
-  MATCH=$(echo "$VISIBLE" | grep -oE '\$[0-9][^<]{0,60}|See pricing|href="/pricing"' | head -n 1 || true)
+  MATCH=$(echo "$VISIBLE" | grep -oE '\$[0-9][^<]{0,60}' | head -n 1 || true)
   if [[ -n "$MATCH" ]]; then
     echo "Public pricing content found at $PAGE: $MATCH"
     exit 1
   fi
 done
-ok 'no public price amounts or pricing navigation across marketing pages'
+ok 'no embedded rates outside registration or pricing'
 TESTING=$(curl -fsS "$BASE/pricing")
 TESTING_VISIBLE=$(printf '%s' "$TESTING" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')
-echo "$TESTING_VISIBLE" | grep -qi 'Responder Roadmap is in department testing' || { echo 'Department testing notice missing'; exit 1; }
-if echo "$TESTING_VISIBLE" | grep -Eq '\$[0-9]'; then echo 'Public pricing amount found on department testing page'; exit 1; fi
-ok 'public pricing hidden during department testing'
+for TERM in 'Annual department pricing' '6–25' '26–50' '51–100' '101–200' '$299' '$499' '$799' '$1,299' 'Create Free Account'; do
+  grep -Fq "$TERM" <<< "$TESTING_VISIBLE" || { echo "Missing pricing content: $TERM"; exit 1; }
+done
+ok 'annual pricing and signup are visible'
 INTEREST=$(curl -fsS "$BASE/department-interest")
 INTEREST_VISIBLE=$(printf '%s' "$INTEREST" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')
 echo "$INTEREST_VISIBLE" | grep -q 'Request department testing' || { echo 'Department test access form missing'; exit 1; }
@@ -69,7 +77,9 @@ if echo "$INTEREST_VISIBLE" | grep -Eq '\$[0-9]|Station|Founding Department'; th
 ok 'department testing interest path without prices'
 DEMO=$(curl -fsS "$BASE/demo")
 echo "$DEMO" | grep -q 'Welcome to the Responder Roadmap Department Demo' || { echo 'Demo missing start screen'; exit 1; }
-ok 'guided department demo start screen'
+grep -Fq 'Open member progress' <<< "$DEMO" || { echo 'Missing shared Task Book preview'; exit 1; }
+if grep -Eq 'dashboard-phone-artwork|Sample Training Sheet|Review check ride 3|Pine Ridge Fire Rescue' <<< "$HOMEPAGE_VISIBLE $DEMO"; then echo 'Found retired dashboard mockup'; exit 1; fi
+ok 'department demo with dashboard components'
 curl -sS -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/public/events" -H 'Content-Type: application/json' -d '{"event":"homepage_demo_clicked"}' | grep -q '204' || { echo 'public events did not accept homepage_demo_clicked'; exit 1; }
 ok 'public marketing event'
 

@@ -863,3 +863,12 @@ model NotificationPreference {
 
   @@unique([departmentId, userId])
 }
+
+/// Daily totals only. No visitor, member, session or department identifiers.
+model PublicEventTotal {
+  day   DateTime @db.Date
+  event String
+  count Int      @default(0)
+
+  @@id([day, event])
+}

@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { TaskBookDemo } from "./TaskBookDemo";
 import styles from "./landing.module.css";
 import { BrandLockup } from "@/components/brand";
 import { TrackedLink } from "@/components/marketing/TrackedLink";
@@ -13,8 +13,10 @@ export function LandingPage() {
         <BrandLockup size={36} invert={false} compactOnMobile />
         <nav aria-label="Product sections">
           <a href="#workflow">Task Books</a>
-          <a href="#views">Member app</a>
-          <a href="#kit">Free training kit</a>
+          <a href="#training">Training Sheets</a>
+          <a href="#platform">Department tools</a>
+          <a href="#views">iPhone app</a>
+          <a href="/pricing">Pricing</a>
         </nav>
         <a href="/login">Log in</a>
       </header>
@@ -23,37 +25,44 @@ export function LandingPage() {
         <section className={styles.hero}>
           <div>
             <p className={styles.label}>Department qualification tracking</p>
-            <h1>Task Books for Fire &amp; EMS</h1>
-            <p>Build a Task Book for each role. Assign it to your crew, track each skill, and see which sign-offs are still missing.</p>
+            <h1>Digital Task Books <span>for Fire &amp; EMS</span></h1>
+            <p><strong>Responder Roadmap is not an RMS.</strong> Use it alongside your records management system to track skills, sign-offs and crew qualifications.</p>
             <div className={styles.actions}>
-              <TrackedLink href="/demo" event="homepage_demo_clicked" className={styles.button}>
-                Try the department demo <span aria-hidden="true">→</span>
-              </TrackedLink>
+              <TrackedLink href="/register?source=homepage" event="signup_clicked" className={styles.button}>Create Free Account</TrackedLink>
+              <a href="#workflow" className={styles.tryBook}>Try a Task Book <span aria-hidden="true">↓</span></a>
+            </div>
+            <p className={styles.free}>Free for up to five active members. No credit card required.</p>
+            <div className={styles.shortcuts}>
+              <TrackedLink href="/demo" event="homepage_demo_clicked">Try the department demo</TrackedLink>
+              <a href="/pricing">Pricing</a>
               <TrackedLink href={HOMEPAGE_APP_STORE_URL} event="homepage_iphone_app_clicked">
                 Get the iPhone app
               </TrackedLink>
             </div>
-            <a className={styles.example} href="#workflow">View a sample Task Book <span aria-hidden="true">↓</span></a>
           </div>
         </section>
 
-        <section id="workflow" className={styles.band}>
+        <section id="workflow" className={styles.band} aria-labelledby="demo-title">
           <div className={styles.split}>
             <div>
-              <p className={styles.label}>Engine 24 · Sample record</p>
-              <h2>Driver / Operator Task Book</h2>
-              <p>Reyes finished all three check rides on Engine 24. The last ride still needs an evaluator’s signature before the department can approve the qualification.</p>
+              <p className={styles.label}>Digital Task Books · 60-second demo</p>
+              <h2 id="demo-title">Driver / Operator Task Book</h2>
+              <p>Open Alex Morgan’s progress and review the third check ride. Try approving it or returning it for more practice.</p>
+              <p className={styles.disclaimer}>Dashboard controls with fictional data. No login or real signature required.</p>
             </div>
-            <div className={styles.record}>
-              <h3>A. Reyes <small>Engine 24</small></h3>
-              <dl>
-                <div><dt>Apparatus inspection</dt><dd>Signed off</dd></div>
-                <div><dt>Cone course</dt><dd>Signed off</dd></div>
-                <div><dt>Check rides 1 and 2</dt><dd>Signed off</dd></div>
-                <div><dt>Check ride 3 of 3</dt><dd>Awaiting review</dd></div>
-                <div><dt>Qualification</dt><dd>Pending</dd></div>
-              </dl>
-            </div>
+            <div className={styles.portal}><TaskBookDemo /></div>
+          </div>
+        </section>
+
+        <section id="training" className={styles.split}>
+          <div>
+            <p className={styles.label}>Training Sheets</p>
+            <h2>One roster for the whole drill.</h2>
+            <p>Start a class from a saved template. Add members from your roster or let them scan a QR code when they arrive.</p>
+          </div>
+          <div>
+            <p>Give each skill station a checklist and a proctor. Record individual scores, attendance and continuing education hours, then approve the sheet. Your department uses the completed sheet to enter training in its existing RMS.</p>
+            <TrackedLink href="/demo#training" event="homepage_demo_clicked">Open Training Sheets in the demo department →</TrackedLink>
           </div>
         </section>
 
@@ -61,21 +70,42 @@ export function LandingPage() {
           <div>
             <p className={styles.label}>Department dashboard</p>
             <h2>What’s left to do?</h2>
-            <p>Check outstanding evaluations, unfinished Training Sheets and expiring credentials before the next shift.</p>
+            <p>Open the Training Command Center to see overdue work, expiring credentials, unsigned evaluations and unfinished Training Sheets.</p>
+            <p>After EMS skills night, assign the retest to one member and the makeup session to another. Everyone else keeps their completed record.</p>
             <TrackedLink href="/demo" event="homepage_demo_clicked">Explore the department demo →</TrackedLink>
           </div>
           <div>
             <details open>
-              <summary>Task Books and Assignments</summary>
-              <p>Set the skills your department requires. If a driver needs three check rides, keep a separate date and evaluator signature for each one.</p>
+              <summary>Assignments and follow-up</summary>
+              <p>Choose a template, set a due date and assign work to a member, a shift or the whole department. Review submitted evidence and see who still owes a requirement.</p>
             </details>
             <details>
-              <summary>Training Sheets</summary>
-              <p>Start with a department template. Have the crew scan a QR code to join, then record attendance, skill scores and CE hours. Finish the sheet with the details you need for your RMS.</p>
+              <summary>Evaluations and approved roles</summary>
+              <p>Assign authorized evaluators and check who’s waiting for review. Evaluators can sign a skill or return it for more practice. See who the department has approved for each role and what others still need.</p>
             </details>
             <details>
-              <summary>Evaluations and qualifications</summary>
-              <p>Evaluators can sign a skill or send it back for more practice. Training officers can review the member’s record before approving a qualification.</p>
+              <summary>Certifications and renewals</summary>
+              <p>Review certificates submitted by members. Find missing expiration dates, upcoming renewals and expired credentials before the next shift.</p>
+            </details>
+            <details>
+              <summary>Training hours and skill gaps</summary>
+              <p>Set annual targets by training area. Compare hours by shift, check individual skill histories and see who needs more practice before planning the next drill.</p>
+            </details>
+            <details>
+              <summary>Reports and RMS entry</summary>
+              <p>Your RMS remains the official record. Print reports, save a PDF or export a CSV from Roadmap. Your team handles RMS entry separately. Roadmap does not automatically sync records to your RMS.</p>
+            </details>
+            <details>
+              <summary>Rosters, permissions and audit history</summary>
+              <p>Invite one member, approve join-code requests or import an academy roster. Organize members by station and shift, set instructor and evaluator permissions and review changes in the audit history.</p>
+            </details>
+            <details>
+              <summary>Templates and training resources</summary>
+              <p>Import a Task Book PDF, build your own or start from a template. Set the number of repetitions and track dated sign-offs. Reuse Assignments and Training Sheets across recruit classes. Save grading systems, checklists and CE categories. Find drills and study material through FireOpsSim and EMSCodeSim.</p>
+            </details>
+            <details>
+              <summary>Responder AI help desk</summary>
+              <p>Training officers and department administrators can ask for a setup review, get help using the dashboard or draft a Training Sheet and skill checklist. Your evaluators make the sign-off decisions.</p>
             </details>
           </div>
         </section>
@@ -85,10 +115,25 @@ export function LandingPage() {
             <p className={styles.label}>Member app</p>
             <h2>Bring your Task Book to the drill.</h2>
             <p>Log a skill and request a signature from your phone. Your training officer sees the same record on the department dashboard.</p>
-            <p>Working on your own? Keep your certifications, classes and career history together without a department code.</p>
+            <p>Join a class by QR code, check your assignments and keep track of upcoming renewals.</p>
+          </div>
+          <div>
+            <h3>Using Roadmap on your own?</h3>
+            <p>No department code is needed. Choose a career goal, build a personal Task Book and use Quick Log to record classes, teaching time and field experience. Keep certificates and job history together for your next promotion review.</p>
             <TrackedLink href={APP_STORE_URL} event="homepage_iphone_app_clicked">Download for iPhone ↗</TrackedLink>
           </div>
-          <Image src="/showcase/dashboard-phone-artwork.jpg" alt="Responder Roadmap department dashboard and member app" width={1672} height={941} unoptimized />
+        </section>
+
+        <section className={styles.split} id="founder">
+          <div>
+            <p className={styles.label}>About the founder</p>
+            <h2>Built by a firefighter, paramedic and instructor.</h2>
+          </div>
+          <div>
+            <p>David Gallaher created Responder Roadmap after more than 20 years in EMS. As an instructor, he knows the difference between attending a drill and demonstrating a skill.</p>
+            <p>A roster tells you who came to class. A digital Task Book shows what each member did, who signed off and what still needs practice.</p>
+            <TrackedLink href="/register?source=homepage" event="signup_clicked">Create your free department account →</TrackedLink>
+          </div>
         </section>
 
         <section id="kit" className={styles.kit}>
@@ -102,6 +147,8 @@ export function LandingPage() {
 
       <footer className={styles.wrap}>
         <strong>Responder Roadmap</strong>
+        <TrackedLink href="/register?source=homepage" event="signup_clicked">Department registration</TrackedLink>
+        <a href="/pricing">Pricing</a>
         <a href="mailto:EMSCodeSim@gmail.com?subject=%5BResponder%20Roadmap%5D%20Support">EMSCodeSim@gmail.com</a>
       </footer>
     </div>

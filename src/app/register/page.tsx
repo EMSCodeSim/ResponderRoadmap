@@ -7,6 +7,8 @@ import { api, ApiError } from "@/lib/api";
 import { BrandMark } from "@/components/brand";
 import { Button, Field, Flash, Input, Select } from "@/components/ui";
 import { isOpenAccountCreationAvailable } from "@/lib/account-access";
+import { acquisitionSource } from "@/lib/acquisition";
+import { DepartmentRates } from "@/components/marketing/PricingTiers";
 
 function RegisterContent() {
   const router = useRouter();
@@ -49,7 +51,7 @@ function RegisterContent() {
     try {
       const result = await api<{ approvalPending?: boolean; departmentName?: string }>("auth/register", {
         method: "POST",
-        body: JSON.stringify({ name, email, password, invitationToken, joinCode, shift: joinCode && !invitationToken ? shift : undefined, organizationName: !invitationToken && !joinCode ? organizationName : undefined, acquisitionSource: !invitationToken && !joinCode && ["starter-kit-2027", "ems-ce-planner-2027"].includes(search.get("source") ?? "") ? search.get("source") : undefined }),
+        body: JSON.stringify({ name, email, password, invitationToken, joinCode, shift: joinCode && !invitationToken ? shift : undefined, organizationName: !invitationToken && !joinCode ? organizationName : undefined, acquisitionSource: !invitationToken && !joinCode ? acquisitionSource(search.get("source")) ?? undefined : undefined }),
       });
       if (result.approvalPending) {
         setPendingDepartment(result.departmentName || "your department");
@@ -70,9 +72,11 @@ function RegisterContent() {
     }
   }
 
+  const showRates = openAccountCreation && !invitationToken && !joinCode && !pendingDepartment;
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-6 py-12">
-      <div className="card w-full max-w-md p-6">
+    <div className={showRates ? "flex min-h-screen flex-col items-center justify-center gap-6 bg-canvas px-4 py-8 sm:px-6 lg:flex-row lg:items-start lg:py-12" : "flex min-h-screen items-center justify-center bg-canvas px-6 py-12"}>
+      <div id="create-department" className="card w-full max-w-md scroll-mt-5 p-6">
         <Link href="/" className="mb-4 inline-block">
           <BrandMark size={56} alt="ResponderRoadmap" />
         </Link>
@@ -132,7 +136,8 @@ function RegisterContent() {
           <>
             <div className="kicker">Free account creation</div>
             <h1 className="display mt-1 text-4xl font-bold">Create your department account</h1>
-            <p className="mt-3 text-sm text-navy-500">Create a department account free for up to five active members. No credit card is required. Email <a className="font-semibold text-fire underline" href="mailto:EMSCodeSim@gmail.com?subject=ResponderRoadmap%20Account%20Upgrade">EMSCodeSim@gmail.com</a> when you need to upgrade.</p>
+            <p className="mt-3 text-sm text-navy-500">Create a department account free for up to five active members. No credit card is required.</p>
+            <a href="#department-pricing" className="mt-2 inline-block text-sm font-semibold text-fire underline lg:hidden">View annual pricing for 6–200 members ↓</a>
             <form onSubmit={onSubmit} className="mt-6 space-y-4">
               <Flash message={error} tone="danger" />
               <Field label="Organization or department name"><Input value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} minLength={2} maxLength={180} required placeholder="Your fire department or training company" /></Field>
@@ -152,6 +157,7 @@ function RegisterContent() {
           </>
         )}
       </div>
+      {showRates && <DepartmentRates signup />}
     </div>
   );
 }

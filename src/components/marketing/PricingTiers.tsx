@@ -1,65 +1,36 @@
-import { PRICING_FOOTNOTE, PRICING_HEADLINE, PUBLIC_PLANS } from "@/lib/pricing";
-import { TrackedLink, TrackView } from "@/components/marketing/TrackedLink";
+import { annualRates } from "@/lib/pricing";
 
-export function PricingTiers({
-  kicker = "Clear pricing",
-  showHeadline = true,
-}: {
-  kicker?: string;
-  showHeadline?: boolean;
-}) {
+export function DepartmentRates({ signup = false }: { signup?: boolean }) {
   return (
-    <>
-      <TrackView event="pricing_viewed" />
-      {kicker ? <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">{kicker}</p> : null}
-      {showHeadline ? <h2 className="mt-3 text-[1.85rem] font-semibold tracking-tight text-white sm:text-[2.35rem]">{PRICING_HEADLINE}</h2> : null}
-      <p className="mt-4 max-w-2xl text-[15px] leading-7 text-white/55">{PRICING_FOOTNOTE}</p>
-      <div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {PUBLIC_PLANS.map((plan) => (
-          <article
-            key={plan.id}
-            className={`flex h-full flex-col rounded-lg border p-6 ${
-              plan.featured
-                ? "border-[#C8102E] bg-[#161C2A]"
-                : "border-white/[0.08] bg-[#121A2A]"
-            }`}
-          >
-            <p className="text-[13px] font-semibold text-white/80">{plan.name}</p>
-            <div className="mt-4 flex items-baseline gap-1.5">
-              <span className="text-[2rem] font-semibold tracking-tight tabular-nums">{plan.price}</span>
-              {plan.term ? <span className="text-sm text-white/40">{plan.term}</span> : null}
-            </div>
-            <p className="mt-2 text-sm text-white/50">{plan.description}</p>
-            <ul className="my-6 flex-1 space-y-2.5">
-              {plan.bullets.map((bullet) => (
-                <li key={bullet} className="flex gap-2.5 text-sm leading-6 text-white/65">
-                  <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-white/35" aria-hidden="true" />
-                  {bullet}
-                </li>
-              ))}
-            </ul>
-            <TrackedLink
-              href={plan.href}
-              event="signup_clicked"
-              className={`inline-flex min-h-11 items-center justify-center rounded-md px-4 text-center text-sm font-semibold transition ${
-                plan.featured
-                  ? "bg-[#C8102E] text-white hover:bg-[#9E0C24]"
-                  : "border border-white/15 text-white/90 hover:bg-white/5"
-              }`}
-            >
-              {plan.cta}
-            </TrackedLink>
-          </article>
-        ))}
+    <aside id="department-pricing" aria-labelledby="rates-heading" className="card w-full min-w-0 max-w-md scroll-mt-5 p-4 text-navy-900 sm:p-6">
+      <div className="kicker">Fire &amp; EMS</div>
+      <h2 id="rates-heading" className="display mt-1 text-2xl font-bold">Annual department pricing</h2>
+      <p className="mt-2 text-sm text-navy-600">Count everyone marked active on your department roster. Each price covers the whole department for one year.</p>
+      <table className="mt-5 w-full table-fixed text-left text-[13px] sm:text-sm tabular-nums">
+        <caption className="sr-only">Annual rates in US dollars by active member count</caption>
+        <thead className="text-xs text-navy-600">
+          <tr>
+            <th scope="col" className="w-[40%] pb-3">Plan</th>
+            <th scope="col" className="px-2 pb-3 text-center">Active members</th>
+            <th scope="col" className="w-[26%] pb-3 text-right">Per year</th>
+          </tr>
+        </thead>
+        <tbody>
+          {annualRates.map(({ name, range, price }) => (
+            <tr key={name} className="border-t border-navy-200">
+              <th scope="row" className="py-3 font-medium">{name}</th>
+              <td className="px-2 py-3 text-center">{range}</td>
+              <td className="py-3 text-right font-bold">{price}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="mt-3 border-t border-navy-200 pt-4 text-sm text-navy-700">
+        <p>Start free. When you need more than five active members, email us with your department name and member count to upgrade.</p>
+        <a className="mt-2 inline-block break-all font-semibold text-fire underline" href="mailto:EMSCodeSim@gmail.com?subject=ResponderRoadmap%20Account%20Upgrade">EMSCodeSim@gmail.com</a>
       </div>
-    </>
+      {signup && <a className="mt-4 inline-block text-sm font-semibold text-fire underline lg:hidden" href="#create-department">Back to free signup ↑</a>}
+    </aside>
   );
 }
 
-export function PricingSummaryLine({ className = "text-sm text-white/50" }: { className?: string }) {
-  return (
-    <p className={className}>
-      Free (5) · Station ($299 / 25) · Founding Department ($500 / 75) · custom above that.
-    </p>
-  );
-}

@@ -6,37 +6,10 @@ import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { assignmentStatusLabel } from "@/lib/progress";
-import { requirementStateLabel } from "@/lib/taskbook";
+import { AssignmentSections, type AssignmentSectionsData } from "@/components/task-book-record";
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, ProgressBar, TextArea, assignmentTone } from "@/components/ui";
 
-import type { AssignmentGrading, GradeValues } from "@/lib/assignment-grading";
-
-type Completion = {
-  status: string;
-  memberNotes: string;
-  submittedAt: string | null;
-  completedAt: string | null;
-  repetitionCount: number;
-  signOffs: Array<{
-    id: string;
-    result: string;
-    notes: string;
-    signedAt: string;
-    evaluatorName: string;
-    approvalLevel: string;
-  }>;
-  attempts: Array<{
-    id: string;
-    result: string;
-    comments: string;
-    gradingValues?: GradeValues | null;
-    signedAt: string;
-    evaluatorName: string;
-  }>;
-};
-
-type AssignmentRecord = {
-  assignmentGrading?: AssignmentGrading | null;
+type AssignmentRecord = AssignmentSectionsData & {
   id: string;
   memberId: string;
   memberName: string;
@@ -61,34 +34,7 @@ type AssignmentRecord = {
     completedAt: string | null; evaluatorNames: string[]; enteredAt: string | null; enteredBy: string | null; reference: string; note: string;
   };
   assignedByName: string;
-  sections: Array<{
-    id: string;
-    title: string;
-    description: string;
-    complete: number;
-    total: number;
-    requirements: Array<{
-      id: string;
-      title: string;
-      description: string;
-      isRequired: boolean;
-      repetitionsRequired: number;
-      completion: Completion | null;
-    }>;
-  }>;
 };
-
-function requirementTone(status: string) {
-  if (status === "APPROVED") return "current" as const;
-  if (status === "SUBMITTED") return "warn" as const;
-  if (status === "RETURNED") return "danger" as const;
-  if (status === "IN_PROGRESS") return "info" as const;
-  return "neutral" as const;
-}
-
-function human(value: string) {
-  return value.replaceAll("_", " ").toLowerCase();
-}
 
 export default function AssignmentRecordPage() {
   const params = useParams<{ id: string }>();
@@ -184,26 +130,7 @@ export default function AssignmentRecordPage() {
       <div className="mt-4 flex flex-wrap gap-2"><Button variant="secondary" onClick={() => void copyRmsSummary()}>Copy RMS summary</Button><Button variant="secondary" onClick={exportRmsCsv}>Export CSV</Button><Link href={`/assignments/${data.id}/print`}><Button variant="secondary">Print audit record</Button></Link>{data.rmsHandoff.status === "AWAITING_ENTRY" && data.canConfirmRmsEntry ? <Button variant="success" onClick={() => { setRmsReference(""); setRmsNote(""); setRmsOpen(true); }}>Mark Entered into RMS</Button> : null}</div>
     </Card> : null}
 
-    <div className="mt-5 space-y-4">
-      {data.sections.map((section) => <Card key={section.id} className="p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="display text-2xl font-bold">{section.title}</h2>{section.description ? <p className="mt-1 text-sm text-navy-600">{section.description}</p> : null}</div><span className="text-sm font-semibold">{section.complete} / {section.total} approved</span></div>
-        <div className="mt-4 divide-y divide-navy-100 border-t border-navy-100">
-          {section.requirements.map((requirement) => {
-            const completion = requirement.completion;
-            const status = completion?.status || "NOT_STARTED";
-            return <article key={requirement.id} className="py-4">
-              <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold text-navy-950">{requirement.title}</h3>{requirement.description ? <p className="mt-1 text-sm text-navy-600">{requirement.description}</p> : null}<p className="mt-1 text-xs text-navy-500">{requirement.isRequired ? "Required" : "Optional"} · {completion?.repetitionCount || 0} / {requirement.repetitionsRequired || 1} repetitions approved</p></div><Badge tone={requirementTone(status)}>{requirementStateLabel(status)}</Badge></div>
-              {completion ? <div className="mt-3 rounded-md bg-navy-50 p-3 text-sm">
-                <div className="grid gap-2 sm:grid-cols-2"><p><span className="font-semibold">Submitted:</span> {formatDateTime(completion.submittedAt)}</p><p><span className="font-semibold">Finalized:</span> {formatDateTime(completion.completedAt)}</p></div>
-                {completion.memberNotes ? <p className="mt-2"><span className="font-semibold">Member notes:</span> {completion.memberNotes}</p> : null}
-                {completion.signOffs.length ? <div className="mt-3"><p className="text-xs font-bold uppercase text-navy-500">Approval history</p><ul className="mt-1 space-y-1">{completion.signOffs.map((sign) => <li key={sign.id}>{sign.evaluatorName} · {human(sign.approvalLevel)} · {human(sign.result)} · {formatDateTime(sign.signedAt)}{sign.notes ? ` — ${sign.notes}` : ""}</li>)}</ul></div> : null}
-                {completion.attempts.length ? <div className="mt-3"><p className="text-xs font-bold uppercase text-navy-500">Evaluation attempts</p><ul className="mt-1 space-y-1">{completion.attempts.map((attempt) => <li key={attempt.id}>{attempt.evaluatorName} · {human(attempt.result)} · {formatDateTime(attempt.signedAt)}{attempt.comments ? ` — ${attempt.comments}` : ""}{attempt.gradingValues && data.assignmentGrading ? <ul className="ml-3">{data.assignmentGrading.fields.map((field) => attempt.gradingValues?.[field.id] ? <li key={field.id}>{field.label}: {attempt.gradingValues[field.id]}{field.type === "PERCENT" ? "%" : ""}</li> : null)}</ul> : null}</li>)}</ul></div> : null}
-              </div> : null}
-            </article>;
-          })}
-        </div>
-      </Card>)}
-    </div>
+    <AssignmentSections data={data} />
     <Modal open={rmsOpen} title="Confirm Task Book entry into RMS" onClose={() => setRmsOpen(false)}>
       <p className="mb-4 text-sm text-navy-600">Only confirm after this completion has actually been entered into the department RMS. This removes it from Needs Attention.</p>
       <Field label="RMS record/reference (optional)"><Input value={rmsReference} onChange={(event) => setRmsReference(event.target.value)} /></Field>

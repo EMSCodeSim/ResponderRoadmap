@@ -4,9 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { WorkspaceTabs } from "@/components/WorkspaceTabs";
 import { api } from "@/lib/api";
-import { formatDate } from "@/lib/dates";
-import { assignmentStatusLabel } from "@/lib/progress";
-import { Badge, Button, Card, EmptyState, Input, PageHeader, ProgressBar, Select, assignmentTone } from "@/components/ui";
+import { TaskBookProgressCard } from "@/components/task-book-record";
+import { Button, Card, EmptyState, Input, PageHeader, Select } from "@/components/ui";
 
 type Assignment = {
   id: string;
@@ -88,24 +87,7 @@ export default function TaskBookProgressPage() {
       {rows && rows.length > 0 ? <p className="mb-3 text-sm text-navy-600">{visible.length} member assignment{visible.length === 1 ? "" : "s"} shown. Statuses come from recorded assignment and approval data; progress percentages alone do not mean a Task Book is completed.</p> : null}
       <div className="grid gap-3">
         {visible.map((row) => (
-          <Card key={row.id} className="p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="font-bold text-navy-950">{row.memberName}</p>
-                <p className="mt-1 text-sm text-navy-600">{row.taskBookTitle}</p>
-              </div>
-              <Badge tone={assignmentTone(row.status)}>{assignmentStatusLabel(row.status)}</Badge>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <ProgressBar value={row.progress} />
-              <span className="text-xs text-navy-500">{row.complete} of {row.totalRequired} required tasks approved</span>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-navy-600">
-              {row.pendingApproval > 0 ? <span className="font-semibold text-warn">{row.pendingApproval} awaiting approval</span> : null}
-              {row.dueDate ? <span>Due {formatDate(row.dueDate)}</span> : null}
-              <Link className="ml-auto inline-flex min-h-10 items-center font-semibold text-fire underline" href={`/assignments/${row.id}`}>Open member progress →</Link>
-            </div>
-          </Card>
+          <TaskBookProgressCard key={row.id} row={row} />
         ))}
       </div>
     </div>

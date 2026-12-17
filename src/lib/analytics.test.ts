@@ -1,3 +1,4 @@
+import { acquisitionSource } from "@/lib/acquisition";
 import { describe, expect, it } from "vitest";
 import { isMarketingEvent, MARKETING_EVENTS } from "@/lib/analytics";
 
@@ -11,6 +12,8 @@ describe("marketing analytics", () => {
       "demo_ai_taskbook_used",
       "demo_evaluation_viewed",
       "demo_completed",
+      "task_book_demo_started",
+      "task_book_demo_completed",
       "signup_clicked",
       "pricing_viewed",
     ]);
@@ -21,4 +24,12 @@ describe("marketing analytics", () => {
     expect(isMarketingEvent("approve_evaluation")).toBe(false);
     expect(isMarketingEvent("")).toBe(false);
   });
+});
+
+it("keeps department attribution limited to supported sources", () => {
+  for (const source of ["homepage", "task-book-demo", "pricing", "starter-kit-2027", "ems-ce-planner-2027"]) {
+    expect(acquisitionSource(source)).toBe(source);
+  }
+  expect(acquisitionSource("arbitrary input")).toBeNull();
+  expect(acquisitionSource(null)).toBeNull();
 });
