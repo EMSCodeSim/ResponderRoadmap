@@ -52,7 +52,7 @@ done
 ok 'homepage department tools and personal career records'
 ok 'homepage public support email and subject'
 ok 'homepage Training Officer positioning without embedded pricing'
-for PAGE in "$BASE/" "$BASE/demo" "$BASE/login" "$BASE/register" "$BASE/department-interest" "$BASE/pricing"; do
+for PAGE in "$BASE/" "$BASE/demo" "$BASE/login" "$BASE/department-interest" "$BASE/pricing"; do
   HTML=$(curl -fsS "$PAGE")
   VISIBLE=$(printf '%s' "$HTML" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')
   MATCH=$(echo "$VISIBLE" | grep -oE '\$[0-9][^<]{0,60}|See pricing|href="/pricing"' | head -n 1 || true)
@@ -61,7 +61,7 @@ for PAGE in "$BASE/" "$BASE/demo" "$BASE/login" "$BASE/register" "$BASE/departme
     exit 1
   fi
 done
-ok 'no public price amounts or pricing navigation across marketing pages'
+ok 'no public price amounts or pricing links outside registration on marketing pages'
 TESTING=$(curl -fsS "$BASE/pricing")
 TESTING_VISIBLE=$(printf '%s' "$TESTING" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')
 echo "$TESTING_VISIBLE" | grep -qi 'Responder Roadmap is in department testing' || { echo 'Department testing notice missing'; exit 1; }

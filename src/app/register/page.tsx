@@ -6,7 +6,50 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { BrandMark } from "@/components/brand";
 import { Button, Field, Flash, Input, Select } from "@/components/ui";
-import { isOpenAccountCreationAvailable } from "@/lib/account-access";
+import { FREE_ACTIVE_MEMBER_LIMIT, isOpenAccountCreationAvailable } from "@/lib/account-access";
+
+// Display-only rates for new departments. Upgrades are handled by email.
+const registrationRates = [
+  ["Crew", `1–${FREE_ACTIVE_MEMBER_LIMIT}`, "Free"],
+  ["Station", "6–25", "$299"],
+  ["Department", "26–50", "$499"],
+  ["Department Plus", "51–100", "$799"],
+  ["Division", "101–200", "$1,299"],
+] as const;
+
+function DepartmentRates() {
+  return (
+    <aside id="department-pricing" aria-labelledby="rates-heading" className="card w-full max-w-md scroll-mt-5 p-5 sm:p-6">
+      <div className="kicker">Larger accounts</div>
+      <h2 id="rates-heading" className="display mt-1 text-2xl font-bold">Annual department pricing</h2>
+      <p className="mt-2 text-sm text-navy-600">One annual price covers your entire department within the active member range shown.</p>
+      <table className="mt-5 w-full text-left text-sm tabular-nums">
+        <caption className="sr-only">Annual rates in US dollars by active member count</caption>
+        <thead className="text-xs text-navy-600">
+          <tr>
+            <th scope="col" className="pb-3">Plan</th>
+            <th scope="col" className="px-2 pb-3 text-center">Active members</th>
+            <th scope="col" className="pb-3 text-right">Per year</th>
+          </tr>
+        </thead>
+        <tbody>
+          {registrationRates.map(([plan, range, price]) => (
+            <tr key={plan} className="border-t border-navy-200">
+              <th scope="row" className="py-3 font-medium">{plan}</th>
+              <td className="px-2 py-3 text-center">{range}</td>
+              <td className="py-3 text-right font-bold">{price}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="mt-3 border-t border-navy-200 pt-4 text-sm text-navy-700">
+        <p>Start free. When you need more than five active members, email us with your department name and member count to upgrade.</p>
+        <a className="mt-2 inline-block break-all font-semibold text-fire underline" href="mailto:EMSCodeSim@gmail.com?subject=ResponderRoadmap%20Account%20Upgrade">EMSCodeSim@gmail.com</a>
+      </div>
+      <a className="mt-4 inline-block text-sm font-semibold text-fire underline lg:hidden" href="#create-department">Back to free signup ↑</a>
+    </aside>
+  );
+}
 
 function RegisterContent() {
   const router = useRouter();
@@ -70,9 +113,11 @@ function RegisterContent() {
     }
   }
 
+  const showRates = openAccountCreation && !invitationToken && !joinCode && !pendingDepartment;
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-6 py-12">
-      <div className="card w-full max-w-md p-6">
+    <div className={showRates ? "flex min-h-screen flex-col items-center justify-center gap-6 bg-canvas px-4 py-8 sm:px-6 lg:flex-row lg:items-start lg:py-12" : "flex min-h-screen items-center justify-center bg-canvas px-6 py-12"}>
+      <div id="create-department" className="card w-full max-w-md scroll-mt-5 p-6">
         <Link href="/" className="mb-4 inline-block">
           <BrandMark size={56} alt="ResponderRoadmap" />
         </Link>
@@ -132,7 +177,8 @@ function RegisterContent() {
           <>
             <div className="kicker">Free account creation</div>
             <h1 className="display mt-1 text-4xl font-bold">Create your department account</h1>
-            <p className="mt-3 text-sm text-navy-500">Create a department account free for up to five active members. No credit card is required. Email <a className="font-semibold text-fire underline" href="mailto:EMSCodeSim@gmail.com?subject=ResponderRoadmap%20Account%20Upgrade">EMSCodeSim@gmail.com</a> when you need to upgrade.</p>
+            <p className="mt-3 text-sm text-navy-500">Create a department account free for up to five active members. No credit card is required.</p>
+            <a href="#department-pricing" className="mt-2 inline-block text-sm font-semibold text-fire underline lg:hidden">View annual pricing for 6–200 members ↓</a>
             <form onSubmit={onSubmit} className="mt-6 space-y-4">
               <Flash message={error} tone="danger" />
               <Field label="Organization or department name"><Input value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} minLength={2} maxLength={180} required placeholder="Your fire department or training company" /></Field>
@@ -152,6 +198,7 @@ function RegisterContent() {
           </>
         )}
       </div>
+      {showRates && <DepartmentRates />}
     </div>
   );
 }
