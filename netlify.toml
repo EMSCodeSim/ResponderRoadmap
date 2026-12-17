@@ -1,6 +1,5 @@
 [build]
-  # Measurement-only release: build and test without database schema pushes.
-  command = "npm test && npm run build"
+  command = "npm test && npm run db:push && npm run db:demo:push && npm run build"
   publish = ".next"
 
 [build.environment]
