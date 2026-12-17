@@ -46,6 +46,13 @@ describe("plan active-member allowance", () => {
     });
   });
 
+  it.each([["DEPARTMENT_50", 50], ["DEPARTMENT_PLUS", 100], ["DIVISION", 200]] as const)(
+    "checks both sides of the %s limit", async (plan, limit) => {
+      await expect(assertFreeCapacity(transaction(plan, limit - 1).tx, "example")).resolves.toBeUndefined();
+      await expect(assertFreeCapacity(transaction(plan, limit).tx, "example")).rejects.toMatchObject({ status: 409 });
+    },
+  );
+
   it("does not impose a cap on existing legacy organizations", async () => {
     const { tx, count } = transaction("LEGACY", 100);
     await expect(assertFreeCapacity(tx, "legacy-1")).resolves.toBeUndefined();

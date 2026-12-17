@@ -17,7 +17,7 @@ export function LandingPage() {
           <a href="#training">Training Sheets</a>
           <a href="#platform">Department tools</a>
           <a href="#views">iPhone app</a>
-          <a href="#kit">Free training kit</a>
+          <a href="/pricing">Pricing</a>
         </nav>
         <a href="/login">Log in</a>
       </header>
@@ -26,17 +26,19 @@ export function LandingPage() {
         <section className={styles.hero}>
           <div>
             <p className={styles.label}>Department qualification tracking</p>
-            <h1>Task Books for Fire &amp; EMS</h1>
+            <h1>Digital Task Books <span>for Fire &amp; EMS</span></h1>
             <p><strong>Responder Roadmap is not an RMS.</strong> Use it alongside your records management system to track skills, sign-offs and crew qualifications.</p>
             <div className={styles.actions}>
-              <a href="#workflow" className={styles.button}>Try a Task Book <span aria-hidden="true">↓</span></a>
-              <TrackedLink href="/demo" event="homepage_demo_clicked">Try the department demo</TrackedLink>
+              <TrackedLink href="/register?source=homepage" event="signup_clicked" className={styles.button}>Create Free Account</TrackedLink>
+              <a href="#workflow" className={styles.tryBook}>Try a Task Book <span aria-hidden="true">↓</span></a>
             </div>
+            <p className={styles.free}>Free for up to five active members. No credit card required.</p>
             <div className={styles.shortcuts}>
+              <TrackedLink href="/demo" event="homepage_demo_clicked">Try the department demo</TrackedLink>
+              <a href="/pricing">Pricing</a>
               <TrackedLink href={HOMEPAGE_APP_STORE_URL} event="homepage_iphone_app_clicked">
                 Get the iPhone app
               </TrackedLink>
-              <a href="#platform">Department tools <span aria-hidden="true">↓</span></a>
             </div>
           </div>
         </section>
@@ -132,6 +134,18 @@ export function LandingPage() {
           <Image src="/showcase/dashboard-phone-artwork.jpg" alt="Responder Roadmap department dashboard and member app" width={1672} height={941} unoptimized />
         </section>
 
+        <section className={styles.split} id="founder">
+          <div>
+            <p className={styles.label}>About the founder</p>
+            <h2>Built by a firefighter, paramedic and instructor.</h2>
+          </div>
+          <div>
+            <p>David Gallaher created Responder Roadmap after more than 20 years in EMS. As an instructor, he knows the difference between attending a drill and demonstrating a skill.</p>
+            <p>A roster tells you who came to class. A digital Task Book shows what each member did, who signed off and what still needs practice.</p>
+            <TrackedLink href="/register?source=homepage" event="signup_clicked">Create your free department account →</TrackedLink>
+          </div>
+        </section>
+
         <section id="kit" className={styles.kit}>
           <div>
             <h2>2027 Fire Department Training Starter Kit</h2>
@@ -143,7 +157,8 @@ export function LandingPage() {
 
       <footer className={styles.wrap}>
         <strong>Responder Roadmap</strong>
-        <a href="/register">Department registration</a>
+        <TrackedLink href="/register?source=homepage" event="signup_clicked">Department registration</TrackedLink>
+        <a href="/pricing">Pricing</a>
         <a href="mailto:EMSCodeSim@gmail.com?subject=%5BResponder%20Roadmap%5D%20Support">EMSCodeSim@gmail.com</a>
       </footer>
     </div>

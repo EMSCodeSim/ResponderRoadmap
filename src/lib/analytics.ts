@@ -6,6 +6,8 @@ export const MARKETING_EVENTS = [
   "demo_ai_taskbook_used",
   "demo_evaluation_viewed",
   "demo_completed",
+  "task_book_demo_started",
+  "task_book_demo_completed",
   "signup_clicked",
   "pricing_viewed",
 ] as const;
@@ -26,23 +28,21 @@ declare global {
 
 /** Fire a conversion event once per page load for the given key. */
 export function track(event: MarketingEvent, props: EventProps = {}) {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || navigator.doNotTrack === "1" ||
+      (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return;
   const payload = { event, ...props, source: "marketing" };
   window.dataLayer = window.dataLayer || [];
   window.dataLayer.push(payload);
 
   try {
     const body = JSON.stringify({ event, props });
-    if (navigator.sendBeacon) {
-      navigator.sendBeacon("/api/v1/public/events", new Blob([body], { type: "application/json" }));
-      return;
-    }
+    if (navigator.sendBeacon?.("/api/v1/public/events", new Blob([body], { type: "application/json" }))) return;
     void fetch("/api/v1/public/events", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,
       keepalive: true,
-    });
+    }).catch(() => {});
   } catch {
     // Analytics must never break the page.
   }

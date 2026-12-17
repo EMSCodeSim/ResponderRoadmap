@@ -2,7 +2,7 @@ import { handleApi } from "@/server/api/router";
 import { getRequestSession } from "@/server/session";
 import { handleError, jsonOk } from "@/server/http";
 import * as auth from "@/server/services/auth";
-import { withDemoDatabase } from "@/server/db";
+import { prisma, withDemoDatabase } from "@/server/db";
 import { demoPrisma } from "@/server/demo-db";
 import { DEMO_DEPARTMENT_ID, DEMO_WALKS, type DemoWalkKey } from "@/lib/demo-accounts";
 import { recordPublicMarketingEvent } from "@/server/services/public-events";
@@ -67,6 +67,21 @@ async function dispatch(req: Request, params: Promise<{ path: string[] }>) {
       ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anonymous",
     });
     if (!result.ok) return withCors(Response.json({ error: result.error }, { status: result.status }));
+    // Do not count CI, deploy previews or local development as public traffic.
+    if (["responderroadmap.com", "www.responderroadmap.com"].includes(new URL(req.url).hostname) && req.headers.get("sec-gpc") !== "1" && req.headers.get("dnt") !== "1") {
+      const day = new Date();
+      day.setUTCHours(0, 0, 0, 0);
+      const event = result.event;
+      try {
+        await prisma.publicEventTotal.upsert({
+          where: { day_event: { day, event } },
+          create: { day, event, count: 1 },
+          update: { count: { increment: 1 } },
+        });
+      } catch {
+        console.warn("Could not increment public event total");
+      }
+    }
     return withCors(new Response(null, { status: 204 }));
   }
 

@@ -1,3 +1,4 @@
+import { acquisitionSource } from "@/lib/acquisition";
 import bcrypt from "bcryptjs";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { assertFreeCapacity } from "@/server/services/free-plan";
@@ -217,7 +218,7 @@ export async function register(input: { name: string; email: string; password: s
       const freeDepartment = await tx.department.create({
         data: {
           name: organizationName,
-          acquisitionSource: input.acquisitionSource === "starter-kit-2027" || input.acquisitionSource === "ems-ce-planner-2027" ? input.acquisitionSource : null,
+          acquisitionSource: acquisitionSource(input.acquisitionSource),
           plan: "FREE",
           publicId: `FREE-${randomBytes(8).toString("hex").toUpperCase()}`,
           joinCode: `FREE-${randomBytes(8).toString("hex").toUpperCase()}`,

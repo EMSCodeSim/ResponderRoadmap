@@ -6,50 +6,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { BrandMark } from "@/components/brand";
 import { Button, Field, Flash, Input, Select } from "@/components/ui";
-import { FREE_ACTIVE_MEMBER_LIMIT, isOpenAccountCreationAvailable } from "@/lib/account-access";
-
-// Display-only rates for new departments. Upgrades are handled by email.
-const registrationRates = [
-  ["Crew", `1–${FREE_ACTIVE_MEMBER_LIMIT}`, "Free"],
-  ["Station", "6–25", "$299"],
-  ["Department", "26–50", "$499"],
-  ["Department Plus", "51–100", "$799"],
-  ["Division", "101–200", "$1,299"],
-] as const;
-
-function DepartmentRates() {
-  return (
-    <aside id="department-pricing" aria-labelledby="rates-heading" className="card w-full max-w-md scroll-mt-5 p-5 sm:p-6">
-      <div className="kicker">Larger accounts</div>
-      <h2 id="rates-heading" className="display mt-1 text-2xl font-bold">Annual department pricing</h2>
-      <p className="mt-2 text-sm text-navy-600">One annual price covers your entire department within the active member range shown.</p>
-      <table className="mt-5 w-full text-left text-sm tabular-nums">
-        <caption className="sr-only">Annual rates in US dollars by active member count</caption>
-        <thead className="text-xs text-navy-600">
-          <tr>
-            <th scope="col" className="pb-3">Plan</th>
-            <th scope="col" className="px-2 pb-3 text-center">Active members</th>
-            <th scope="col" className="pb-3 text-right">Per year</th>
-          </tr>
-        </thead>
-        <tbody>
-          {registrationRates.map(([plan, range, price]) => (
-            <tr key={plan} className="border-t border-navy-200">
-              <th scope="row" className="py-3 font-medium">{plan}</th>
-              <td className="px-2 py-3 text-center">{range}</td>
-              <td className="py-3 text-right font-bold">{price}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="mt-3 border-t border-navy-200 pt-4 text-sm text-navy-700">
-        <p>Start free. When you need more than five active members, email us with your department name and member count to upgrade.</p>
-        <a className="mt-2 inline-block break-all font-semibold text-fire underline" href="mailto:EMSCodeSim@gmail.com?subject=ResponderRoadmap%20Account%20Upgrade">EMSCodeSim@gmail.com</a>
-      </div>
-      <a className="mt-4 inline-block text-sm font-semibold text-fire underline lg:hidden" href="#create-department">Back to free signup ↑</a>
-    </aside>
-  );
-}
+import { isOpenAccountCreationAvailable } from "@/lib/account-access";
+import { acquisitionSource } from "@/lib/acquisition";
+import { DepartmentRates } from "@/components/marketing/PricingTiers";
 
 function RegisterContent() {
   const router = useRouter();
@@ -92,7 +51,7 @@ function RegisterContent() {
     try {
       const result = await api<{ approvalPending?: boolean; departmentName?: string }>("auth/register", {
         method: "POST",
-        body: JSON.stringify({ name, email, password, invitationToken, joinCode, shift: joinCode && !invitationToken ? shift : undefined, organizationName: !invitationToken && !joinCode ? organizationName : undefined, acquisitionSource: !invitationToken && !joinCode && ["starter-kit-2027", "ems-ce-planner-2027"].includes(search.get("source") ?? "") ? search.get("source") : undefined }),
+        body: JSON.stringify({ name, email, password, invitationToken, joinCode, shift: joinCode && !invitationToken ? shift : undefined, organizationName: !invitationToken && !joinCode ? organizationName : undefined, acquisitionSource: !invitationToken && !joinCode ? acquisitionSource(search.get("source")) ?? undefined : undefined }),
       });
       if (result.approvalPending) {
         setPendingDepartment(result.departmentName || "your department");
@@ -198,7 +157,7 @@ function RegisterContent() {
           </>
         )}
       </div>
-      {showRates && <DepartmentRates />}
+      {showRates && <DepartmentRates signup />}
     </div>
   );
 }

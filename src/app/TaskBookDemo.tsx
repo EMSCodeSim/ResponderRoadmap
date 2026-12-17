@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { trackOnce } from "@/lib/analytics";
 import { TrackedLink } from "@/components/marketing/TrackedLink";
 import styles from "./landing.module.css";
 
@@ -21,6 +22,8 @@ export function TaskBookDemo() {
 
   function show(next: Stage) {
     setStage(next);
+    if (next === "review") trackOnce("task_book_demo_started");
+    if (next === "approved") trackOnce("task_book_demo_completed");
     // Keep the next decision in view for keyboard and small-screen users.
     requestAnimationFrame(() => record.current?.focus());
   }
@@ -72,7 +75,7 @@ export function TaskBookDemo() {
       {stage === "approved" && (
         <>
           <p>The department has approved Reyes as a Driver / Operator. The member record shows all five sign-offs and the final decision.</p>
-          <TrackedLink href="/demo" event="homepage_demo_clicked">Explore the department dashboard →</TrackedLink>
+          <TrackedLink href="/register?source=task-book-demo" event="signup_clicked">Create a free account for your crew →</TrackedLink>
         </>
       )}
       {stage !== "book" && (
