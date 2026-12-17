@@ -4,12 +4,12 @@ import { LandingPage } from "./landing";
 export const metadata: Metadata = {
   title: { absolute: "Fire & EMS Qualification Tracking | Responder Roadmap" },
   description:
-    "Set department qualification requirements and track Task Books, field Training Sheets, evaluator approvals, credentials, and explicit qualifications alongside your RMS.",
+    "Track Fire and EMS Task Books, skills, CE hours and evaluator sign-offs alongside your existing records management system. Responder Roadmap is not an RMS.",
   alternates: { canonical: "/" },
   openGraph: {
     title: "Fire & EMS Qualification Tracking | Responder Roadmap",
     description:
-      "Track department qualifications from assigned requirements through evaluator approval. Capture field training with reusable templates, then hand off records to your RMS.",
+      "Responder Roadmap is not an RMS. Track Fire and EMS training and qualifications alongside your department’s existing records management system.",
     url: "https://responderroadmap.com/",
   },
 };

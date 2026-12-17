@@ -27,7 +27,7 @@ export function LandingPage() {
           <div>
             <p className={styles.label}>Department qualification tracking</p>
             <h1>Task Books for Fire &amp; EMS</h1>
-            <p>Track each skill and sign-off in a digital Task Book. Run drills, record CE hours and see who’s qualified for each role on your crew.</p>
+            <p><strong>Responder Roadmap is not an RMS.</strong> Use it alongside your records management system to track skills, sign-offs and crew qualifications.</p>
             <div className={styles.actions}>
               <a href="#workflow" className={styles.button}>Try a Task Book <span aria-hidden="true">↓</span></a>
               <TrackedLink href="/demo" event="homepage_demo_clicked">Try the department demo</TrackedLink>
@@ -58,7 +58,7 @@ export function LandingPage() {
             <p className={styles.label}>Training Sheets</p>
             <h2>One roster for the whole drill.</h2>
             <p>Start a class from a saved template. Add members from your roster or let them scan a QR code when they arrive.</p>
-            <p>Give each skill station a checklist and a proctor. Record individual scores, attendance and continuing education hours, then approve the sheet for entry into your RMS.</p>
+            <p>Give each skill station a checklist and a proctor. Record individual scores, attendance and continuing education hours, then approve the sheet. Your department uses the completed sheet to enter training in its existing RMS.</p>
           </div>
           <div className={styles.sheet}>
             <p className={styles.label}>Sample Training Sheet</p>
@@ -102,7 +102,7 @@ export function LandingPage() {
             </details>
             <details>
               <summary>Reports and RMS entry</summary>
-              <p>Review completed Training Sheets for entry into your records management system (RMS). Print reports, save a PDF or export CSV files for training hours, qualifications and certification reviews.</p>
+              <p>Your RMS remains the official record. Print reports, save a PDF or export a CSV from Roadmap. Your team handles RMS entry separately. Roadmap does not automatically sync records to your RMS.</p>
             </details>
             <details>
               <summary>Rosters, permissions and audit history</summary>

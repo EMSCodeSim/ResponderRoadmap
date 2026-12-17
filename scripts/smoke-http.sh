@@ -41,6 +41,7 @@ HOMEPAGE_HTML=$(curl -fsS "$BASE/")
 grep -Eq '<h1[^>]*>Task Books for Fire &amp; EMS</h1>' <<< "$HOMEPAGE_HTML" || { echo 'Homepage missing Fire and EMS Task Books headline'; exit 1; }
 grep -Fq 'Your training officer sees the same record on the department dashboard.' <<< "$HOMEPAGE_HTML" || { echo 'Homepage missing dashboard and app relationship section'; exit 1; }
 HOMEPAGE_VISIBLE=$(printf '%s' "$HOMEPAGE_HTML" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')
+grep -Fq 'Responder Roadmap is not an RMS.' <<< "${HOMEPAGE_VISIBLE%%</section>*}" || { echo 'Homepage hero missing RMS clarification'; exit 1; }
 grep -Eq '<a[^>]*href="#workflow"[^>]*>Try a Task Book' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing sample Task Book link'; exit 1; }
 grep -Fq 'Driver / Operator Task Book' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing sample Task Book'; exit 1; }
 grep -Eq '<a[^>]*href="/demo"[^>]*>Try the department demo' <<< "$HOMEPAGE_VISIBLE" || { echo 'Homepage missing demo CTA'; exit 1; }
