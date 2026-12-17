@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { permanentRedirect } from "next/navigation";
 
 export default function FirefighterTaskBookSoftwarePage() {
-  redirect("/digital-firefighter-task-books");
+  permanentRedirect("/digital-firefighter-task-books");
 }

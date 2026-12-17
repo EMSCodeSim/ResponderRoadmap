@@ -15,5 +15,31 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  return <LandingPage />;
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "Responder Roadmap",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD", name: "Free for up to five active members", url: "https://responderroadmap.com/pricing" },
+    url: "https://responderroadmap.com/",
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web",
+    description:
+      "Fire and EMS qualification and competency tracking software for managing department-defined requirements, Task Books, evaluations, credentials, and training readiness alongside existing RMS records.",
+    audience: {
+      "@type": "Audience",
+      audienceType: "Fire departments, EMS agencies, training officers, firefighters, EMTs, and paramedics",
+    },
+  };
+
+  const website = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "Responder Roadmap",
+    alternateName: "ResponderRoadmap",
+    url: "https://responderroadmap.com/",
+  };
+  return <>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify([website, structuredData]) }} />
+    <LandingPage />
+  </>;
 }

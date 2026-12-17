@@ -3,7 +3,7 @@ import Link from "next/link";
 import { BrandLockup } from "@/components/brand";
 
 export const metadata: Metadata = {
-  title: "Digital Firefighter Task Books & Fire Department Training Tracking",
+  title: "Digital Firefighter Task Book Software",
   description: "Digital firefighter Task Books and fire department training tracking built around Assign → Train → Evaluate → Qualify → Improve. See the interactive department workflow.",
   alternates: { canonical: "/digital-firefighter-task-books" },
   openGraph: {
@@ -37,10 +37,10 @@ export default function Page() {
       <main>
         <section className="mx-auto max-w-6xl px-5 py-16 sm:py-20">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-fire">Digital Firefighter Task Books · Fire Department Training Tracking</p>
-          <h1 className="display mt-3 max-w-5xl text-5xl font-bold leading-[0.98] sm:text-6xl">From assignment to proven qualification—without chasing paper Task Books.</h1>
+          <h1 className="display mt-3 max-w-5xl text-5xl font-bold leading-[0.98] sm:text-6xl">Digital firefighter Task Books from assignment to sign-off</h1>
           <p className="mt-6 max-w-3xl text-lg leading-8 text-white/70">Responder Roadmap gives Fire & EMS Training Officers one clear workflow to assign requirements, support training, document human evaluation, track qualifications, and identify what the department should work on next.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/demo" className="inline-flex min-h-11 items-center rounded-md bg-fire px-5 text-sm font-bold hover:bg-fire-dark">Walk the 3-Minute Department Demo</Link>
+            <Link href="/demo" className="inline-flex min-h-11 items-center rounded-md bg-fire px-5 text-sm font-bold hover:bg-fire-dark">Try the department demo</Link>
             <Link href="/department-interest?source=digital-task-books" className="inline-flex min-h-11 items-center rounded-md border border-white/20 px-5 text-sm font-semibold hover:bg-white/10">Use It With My Department</Link>
           </div>
           <p className="mt-5 max-w-3xl text-sm text-white/50">Works alongside your existing RMS or records process. Responder Roadmap manages the training and evaluation workflow; your department keeps control of its official records policy.</p>
@@ -49,12 +49,12 @@ export default function Page() {
         <section className="border-y border-white/10 bg-navy-900/60">
           <div className="mx-auto max-w-6xl px-5 py-14">
             <div className="max-w-3xl">
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-fire">Interactive workflow</p>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-fire">Task Book workflow</p>
               <h2 className="display mt-2 text-4xl font-bold">Assign → Train → Evaluate → Qualify → Improve</h2>
-              <p className="mt-3 text-white/65">Follow the same lifecycle your Training Officer manages. Each step below connects to the existing department demo so you can see the workflow with fictional department data.</p>
+              <p className="mt-3 text-white/65">Follow a requirement from the first assignment to the next drill. Try the third check ride in the sample Task Book to see how evaluation works.</p>
             </div>
             <div className="mt-8 grid gap-4">
-              {workflow.map((item, index) => (
+              {workflow.map((item) => (
                 <article key={item.name} className="group grid gap-4 rounded-xl border border-white/10 bg-navy-950 p-5 transition hover:border-fire/70 md:grid-cols-[90px_1fr_auto] md:items-center">
                   <div><div className="text-xs font-bold text-fire">{item.step}</div><div className="display mt-1 text-2xl font-bold">{item.name}</div></div>
                   <div>
@@ -62,7 +62,7 @@ export default function Page() {
                     <p className="mt-2 max-w-3xl text-sm leading-6 text-white/65">{item.body}</p>
                     <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-white/40">{item.detail}</p>
                   </div>
-                  <Link href={"/demo?step=" + (index + 1)} className="inline-flex min-h-11 items-center justify-center rounded-md border border-white/15 px-4 text-sm font-bold text-white/85 hover:border-fire hover:text-white">See {item.name} →</Link>
+                  {item.name === "Evaluate" ? <Link href="/#workflow" className="font-semibold underline">Review a check ride →</Link> : null}
                 </article>
               ))}
             </div>
@@ -102,7 +102,7 @@ export default function Page() {
 
         <section className="mx-auto max-w-4xl px-5 py-16 text-center">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-fire">See it before you adopt it</p>
-          <h2 className="display mt-2 text-4xl font-bold">Walk through a fictional department in about three minutes.</h2>
+          <h2 className="display mt-2 text-4xl font-bold">Explore the Metro Fire demo department.</h2>
           <p className="mx-auto mt-4 max-w-2xl text-white/65">See Task Books, assignments, evaluator actions, member progress, and Training Officer follow-up without creating an account.</p>
           <Link href="/demo" className="mt-7 inline-flex min-h-11 items-center rounded-md bg-fire px-6 text-sm font-bold hover:bg-fire-dark">Open the Department Demo</Link>
           <div className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
