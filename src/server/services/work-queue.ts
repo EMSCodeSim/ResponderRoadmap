@@ -1,3 +1,4 @@
+import { activeAssignee } from "./active-assignment";
 import type { AuthContext } from "@/server/permissions";
 import { hasPermission } from "@/server/permissions";
 import { prisma } from "@/server/db";
@@ -180,7 +181,7 @@ export async function getWorkQueue(ctx: AuthContext, options: { trainingOfficerD
 
   if (canSeeTraining) {
     const completedBooks = await prisma.taskBookAssignment.findMany({
-      where: { departmentId: ctx.departmentId, status: "COMPLETE", version: { template: { templateKind: { not: "TRAINING_TASK" } } } },
+      where: { departmentId: ctx.departmentId, ...activeAssignee, status: "COMPLETE", version: { template: { templateKind: { not: "TRAINING_TASK" } } } },
       select: { id: true, updatedAt: true, membership: { select: { user: { select: { name: true } } } }, version: { select: { template: { select: { title: true } } } } },
       orderBy: { updatedAt: "asc" },
     });

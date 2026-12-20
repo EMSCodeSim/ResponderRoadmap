@@ -1,3 +1,4 @@
+import { activeAssignee } from "./active-assignment";
 import { prisma } from "@/server/db";
 import { assertFreeCapacity } from "@/server/services/free-plan";
 import { writeActivity, writeAudit, HttpError } from "@/server/http";
@@ -12,6 +13,7 @@ function includeMember() {
   return {
     user: true,
     assignments: {
+      where: activeAssignee,
       include: {
         version: { include: { template: true, sections: { include: { requirements: true } } } },
         completions: true,
@@ -56,7 +58,7 @@ export function summarizeMember(
   },
   lastActivity: Date | null,
 ) {
-  const assignmentSummaries = membership.assignments.map((assignment) => {
+  const assignmentSummaries = (membership.status === "ACTIVE" ? membership.assignments : []).map((assignment) => {
     const requirements = assignment.version.sections.flatMap((section) => section.requirements);
     const progress = computeAssignmentProgress({
       requirements,
@@ -339,7 +341,7 @@ export async function getMember(ctx: AuthContext, membershipId: string) {
           authorName: note.author.name,
         }))
       : [],
-    assignmentDetails: membership.assignments.map((assignment) => {
+    assignmentDetails: (membership.status === "ACTIVE" ? membership.assignments : []).map((assignment) => {
       const requirements = assignment.version.sections.flatMap((section) => section.requirements);
       const progress = computeAssignmentProgress({
         requirements,

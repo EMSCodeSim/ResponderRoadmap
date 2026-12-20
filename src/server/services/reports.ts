@@ -15,6 +15,7 @@ export async function taskBookProgressReport(
       ...(filters.templateId ? { version: { templateId: filters.templateId } } : {}),
       ...(filters.memberId ? { membershipId: filters.memberId } : {}),
       membership: {
+        status: "ACTIVE",
         ...(filters.station ? { station: filters.station } : {}),
         ...(filters.shift ? { shift: filters.shift } : {}),
         ...(filters.rank ? { rank: filters.rank } : {}),

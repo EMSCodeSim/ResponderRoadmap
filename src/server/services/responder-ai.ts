@@ -1,3 +1,4 @@
+import { activeAssignee } from "./active-assignment";
 import { z } from "zod";
 import { resolveTranscriptScope, matchingTranscriptMembers, transcriptYearBounds } from "@/lib/responder-transcript-scope";
 import { validateComponentDraft } from "@/server/services/training-sheet-components";
@@ -90,6 +91,7 @@ async function departmentFacts(ctx: AuthContext): Promise<DepartmentFact[]> {
   const assignments = await prisma.taskBookAssignment.findMany({
     where: {
       departmentId: ctx.departmentId,
+      ...activeAssignee,
       ...(ctx.role === "MEMBER" ? { membershipId: ctx.membershipId } : {}),
     },
     include: {
@@ -327,7 +329,7 @@ export async function answerResponderQuestion(
       prisma.operationalRole.findMany({ where: { departmentId: ctx.departmentId, archived: false } }),
       prisma.departmentMembership.findMany({ where: { departmentId: ctx.departmentId, status: "ACTIVE" }, select: { id: true, user: { select: { name: true } } } }),
       prisma.credential.findMany({ where: { departmentId: ctx.departmentId } }),
-      prisma.taskBookAssignment.findMany({ where: { departmentId: ctx.departmentId }, include: { version: { include: { template: true, sections: { include: { requirements: true } } } }, completions: true } }),
+      prisma.taskBookAssignment.findMany({ where: { departmentId: ctx.departmentId, ...activeAssignee }, include: { version: { include: { template: true, sections: { include: { requirements: true } } } }, completions: true } }),
       prisma.memberOperationalAuthorization.findMany({ where: { departmentId: ctx.departmentId } }),
     ]);
     const links = [{ label: "Members", href: "/members" }];
