@@ -1,3 +1,4 @@
+import { activeAssignee } from "./active-assignment";
 import { prisma } from "@/server/db";
 import { writeActivity, writeAudit, HttpError, parseMetadata } from "@/server/http";
 import { assertPermission, type AuthContext } from "@/server/permissions";
@@ -29,7 +30,7 @@ async function getTemplateForDept(ctx: AuthContext, templateId: string) {
       versions: {
         include: {
           sections: { orderBy: { sortOrder: "asc" }, include: { requirements: { orderBy: { sortOrder: "asc" } } } },
-          _count: { select: { assignments: true } },
+          _count: { select: { assignments: { where: activeAssignee } } },
         },
         orderBy: { createdAt: "desc" },
       },
@@ -78,9 +79,9 @@ export async function listTaskBooks(ctx: AuthContext, query: { q?: string; categ
       owner: true,
       versions: {
         include: {
-          _count: { select: { assignments: true } },
           sections: { select: { _count: { select: { requirements: true } } } },
           assignments: {
+            where: activeAssignee,
             select: {
               status: true,
               dueDate: true,
@@ -97,7 +98,6 @@ export async function listTaskBooks(ctx: AuthContext, query: { q?: string; categ
     .map((book) => {
       const published = book.versions.find((version) => version.status === "PUBLISHED");
       const latest = published ?? book.versions[0];
-      const assigned = book.versions.reduce((sum, version) => sum + version._count.assignments, 0);
       const assignments = book.versions.flatMap((version) => version.assignments);
       const now = Date.now();
       return {
@@ -107,7 +107,7 @@ export async function listTaskBooks(ctx: AuthContext, query: { q?: string; categ
         category: book.category,
         status: book.status,
         version: latest?.version ?? "—",
-        assignedMembers: assigned,
+        assignedMembers: assignments.length,
         completedMembers: assignments.filter((assignment) => assignment.status === "COMPLETE").length,
         overdueMembers: assignments.filter((assignment) => assignment.status !== "COMPLETE" && assignment.dueDate && assignment.dueDate.getTime() < now).length,
         awaitingReview: assignments.filter((assignment) => assignment.completions.some((completion) => completion.status === "SUBMITTED")).length,

@@ -1,3 +1,4 @@
+import { activeAssignee } from "./active-assignment";
 import { readAssignmentGrading, validateGrades, type GradeValues } from "@/lib/assignment-grading";
 import { prisma } from "@/server/db";
 import { writeActivity, writeAudit, HttpError, parseMetadata } from "@/server/http";
@@ -143,6 +144,7 @@ export async function listAssignments(ctx: AuthContext) {
   const assignments = await prisma.taskBookAssignment.findMany({
     where: {
       departmentId: ctx.departmentId,
+      ...activeAssignee,
       ...(ctx.role === "MEMBER" ? { membershipId: ctx.membershipId } : {}),
     },
     include: assignmentInclude,
@@ -158,7 +160,7 @@ export async function updateAssignmentMetadata(
 ) {
   assertPermission(ctx, "assignments.write");
   const assignment = await prisma.taskBookAssignment.findFirst({
-    where: { id: assignmentId, departmentId: ctx.departmentId },
+    where: { id: assignmentId, departmentId: ctx.departmentId, ...activeAssignee },
   });
   if (!assignment) throw new HttpError(404, "Assignment not found.");
   if (assignment.status === "COMPLETE") throw new HttpError(409, "Completed assignments are locked to preserve their training history.");
@@ -473,7 +475,7 @@ export async function listSignOffQueue(ctx: AuthContext, filter: { view?: string
   const templateKind = evaluationTemplateKindFilter(filter.kind);
   const completions = await prisma.requirementCompletion.findMany({
     where: {
-      assignment: { departmentId: ctx.departmentId },
+      assignment: { departmentId: ctx.departmentId, ...activeAssignee },
       ...(templateKind ? { requirement: { section: { version: { template: { templateKind } } } } } : {}),
       OR: [
         { status: { in: ["SUBMITTED", "RETURNED", "APPROVED"] } },
@@ -701,7 +703,7 @@ export async function reviewSignOff(
   assertPermission(ctx, "signoff.review");
   await assertApprovedEvaluator(ctx);
   const completion = await prisma.requirementCompletion.findFirst({
-    where: { id: completionId, assignment: { departmentId: ctx.departmentId } },
+    where: { id: completionId, assignment: { departmentId: ctx.departmentId, ...activeAssignee } },
     include: {
       assignment: true,
       membership: { include: { user: true } },
@@ -934,7 +936,7 @@ export async function submitRequirement(
 ) {
   assertPermission(ctx, "assignments.write");
   const assignment = await assignmentWithGraph(assignmentId, ctx.departmentId);
-  if (!assignment) throw new HttpError(404, "Assignment not found.");
+  if (!assignment || assignment.membership.status !== "ACTIVE") throw new HttpError(404, "Assignment not found.");
   assertCanReadAssignment(ctx, assignment.membershipId);
   if (ctx.role === "MEMBER" && ctx.membershipId !== assignment.membershipId) {
     throw new HttpError(403, "You can only submit your own Task Book work.");

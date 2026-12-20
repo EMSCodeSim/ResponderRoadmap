@@ -1,3 +1,4 @@
+import { activeAssignee } from "./active-assignment";
 import { prisma } from "@/server/db";
 import { assertPermission, hasPermission, type AuthContext } from "@/server/permissions";
 import { computeAssignmentProgress, daysStalled, requirementIsComplete } from "@/lib/progress";
@@ -40,7 +41,7 @@ export async function getDashboard(ctx: AuthContext) {
       include: { user: true },
     }),
     prisma.taskBookAssignment.findMany({
-      where: { departmentId },
+      where: { departmentId, ...activeAssignee },
       include: {
         membership: { include: { user: true } },
         version: { include: { template: true, sections: { include: { requirements: true } } } },
@@ -48,7 +49,7 @@ export async function getDashboard(ctx: AuthContext) {
       },
     }),
     prisma.requirementCompletion.findMany({
-      where: { status: "SUBMITTED", assignment: { departmentId } },
+      where: { status: "SUBMITTED", assignment: { departmentId, ...activeAssignee } },
       include: {
         membership: { include: { user: true } },
         requirement: { include: { section: { include: { version: { include: { template: true } } } } } },
@@ -74,7 +75,7 @@ export async function getDashboard(ctx: AuthContext) {
     }),
     prisma.taskBookTemplate.findMany({
       where: { departmentId, status: "ACTIVE" },
-      include: { versions: { include: { _count: { select: { assignments: true } } } } },
+      include: { versions: { include: { _count: { select: { assignments: { where: activeAssignee } } } } } },
     }),
     prisma.credentialType.findMany({ where: { departmentId } }),
     prisma.trainingExpectation.findMany({ where: { departmentId, active: true } }),
@@ -92,7 +93,7 @@ export async function getDashboard(ctx: AuthContext) {
     }),
     prisma.departmentMembership.findMany({ where: approvedEvaluatorWhere(departmentId), select: { id: true } }),
     prisma.requirementCompletion.findMany({
-      where: { status: "SUBMITTED", assignment: { departmentId } },
+      where: { status: "SUBMITTED", assignment: { departmentId, ...activeAssignee } },
       select: {
         membershipId: true,
         submittedAt: true,

@@ -1,3 +1,4 @@
+import { activeAssignee } from "./active-assignment";
 import { prisma } from "@/server/db";
 import { reviewStageForRequirement } from "@/lib/signoff";
 import { HttpError, writeActivity, writeAudit } from "@/server/http";
@@ -31,7 +32,7 @@ async function pendingForEvaluator(departmentId: string, userId: string) {
   const pending = await prisma.requirementCompletion.findMany({
     where: {
       status: "SUBMITTED",
-      assignment: { departmentId },
+      assignment: { departmentId, ...activeAssignee },
       OR: [
         { requestedEvaluatorId: userId },
         { requestedEvaluatorId: null, assignment: { evaluatorId: userId } },
@@ -71,7 +72,7 @@ export async function listEvaluatorManagement(ctx: AuthContext) {
     orderBy: { user: { name: "asc" } },
   });
   const pending = await prisma.requirementCompletion.findMany({
-    where: { status: "SUBMITTED", assignment: { departmentId: ctx.departmentId } },
+    where: { status: "SUBMITTED", assignment: { departmentId: ctx.departmentId, ...activeAssignee } },
     select: {
       requestedEvaluatorId: true,
       assignment: { select: { evaluatorId: true } },
@@ -268,13 +269,13 @@ export async function removeEvaluator(ctx: AuthContext, membershipId: string) {
   if (member.id === ctx.membershipId) throw new HttpError(400, "You cannot remove your own evaluator role.");
   const [pendingCount, assignmentCount, supervisorCount] = await Promise.all([
     prisma.requirementCompletion.count({
-      where: { status: "SUBMITTED", assignment: { departmentId: ctx.departmentId }, requestedEvaluatorId: member.userId },
+      where: { status: "SUBMITTED", assignment: { departmentId: ctx.departmentId, ...activeAssignee }, requestedEvaluatorId: member.userId },
     }),
     prisma.taskBookAssignment.count({
-      where: { departmentId: ctx.departmentId, evaluatorId: member.userId, status: { not: "COMPLETE" } },
+      where: { departmentId: ctx.departmentId, ...activeAssignee, evaluatorId: member.userId, status: { not: "COMPLETE" } },
     }),
     prisma.taskBookAssignment.count({
-      where: { departmentId: ctx.departmentId, supervisorId: member.userId, status: { not: "COMPLETE" } },
+      where: { departmentId: ctx.departmentId, ...activeAssignee, supervisorId: member.userId, status: { not: "COMPLETE" } },
     }),
   ]);
   if (pendingCount || assignmentCount || supervisorCount) {

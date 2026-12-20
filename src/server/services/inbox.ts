@@ -1,3 +1,4 @@
+import { activeAssignee } from "./active-assignment";
 import { GoogleAuth } from "google-auth-library";
 import { reviewStageForRequirement } from "@/lib/signoff";
 import { assignmentRecordPath } from "@/lib/routes";
@@ -137,7 +138,7 @@ async function createEscalationsForDepartment(departmentId: string) {
   const hours = resolveEvaluationEscalationHours(department?.evaluationEscalationHours);
   const cutoff = new Date(Date.now() - hours * 3_600_000);
   const pending = await prisma.requirementCompletion.findMany({
-    where: { status: "SUBMITTED", submittedAt: { lte: cutoff }, assignment: { departmentId } },
+    where: { status: "SUBMITTED", submittedAt: { lte: cutoff }, assignment: { departmentId, ...activeAssignee } },
     include: {
       signOffs: true,
       membership: { include: { user: true } },
@@ -186,7 +187,7 @@ export async function getInbox(ctx: AuthContext) {
       orderBy: { submittedAt: "desc" }, take: 50,
     }),
     ctx.role === "MEMBER" ? Promise.resolve([]) : prisma.requirementCompletion.findMany({
-      where: { status: "SUBMITTED", assignment: { departmentId: ctx.departmentId } },
+      where: { status: "SUBMITTED", assignment: { departmentId: ctx.departmentId, ...activeAssignee } },
       include: { membership: { include: { user: true } }, requirement: true, assignment: true, signOffs: true },
       orderBy: { submittedAt: "asc" }, take: 100,
     }),
