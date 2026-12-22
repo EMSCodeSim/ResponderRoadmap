@@ -7,6 +7,7 @@ import { departmentInviteText, personalInviteText } from "@/lib/member-invite-co
 import { api, ApiError } from "@/lib/api";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
 import type { Role } from "@/lib/constants";
+import { TASK_BOOK_IMPORT_HREF } from "@/lib/taskbook-fast-start";
 
 type SetupDashboard = {
   personal?: boolean;
@@ -94,6 +95,17 @@ export default function GettingStartedPage() {
         <h2 className="text-2xl font-bold text-navy-900">Your five onboarding milestones</h2>
         {onboarding ? <><p className="mt-3 whitespace-pre-line text-sm leading-7 text-navy-700">{onboarding.answer}</p><div className="mt-4 flex flex-wrap gap-3">{onboarding.links.filter(link => link.href !== "/getting-started").map(link => <Link key={link.href} href={link.href} className="font-semibold text-fire underline">{link.label}</Link>)}</div></> : <p className="mt-3 text-sm text-navy-600">Live onboarding progress is unavailable. Use the existing department workflows below.</p>}
         <Button type="button" onClick={() => void refresh()}>Refresh progress</Button>
+      </Card>
+      <Card className="p-5 sm:p-6">
+        <h2 className="text-xl font-bold text-navy-900">Bring your existing Task Book</h2>
+        <p className="mt-2 text-sm text-navy-600">Already have a department Task Book on paper or in a file? Upload a PDF, Word (.docx), Excel (.xlsx), CSV, text, or Markdown file up to 4 MB to create an editable AI-assisted draft.</p>
+        <ol className="mt-4 list-decimal space-y-1 pl-5 text-sm text-navy-700">
+          <li>Choose your existing file.</li>
+          <li>Compare the draft with the original and correct requirements and approval rules.</li>
+          <li>Publish and assign only after training officer review.</li>
+        </ol>
+        <p className="mt-3 text-xs text-navy-600">Use an unsigned template with personal and confidential information removed. AI conversion requires configuration; no record is automatically published or assigned.</p>
+        <Link href={TASK_BOOK_IMPORT_HREF} className="mt-4 inline-flex min-h-11 items-center rounded-md bg-fire px-4 py-2 text-sm font-semibold text-white hover:bg-fire-dark">Import an existing Task Book</Link>
       </Card>
       {<details className="rounded-xl border border-navy-200 bg-white p-5">
         <summary className="min-h-11 cursor-pointer content-center font-semibold text-navy-800">More setup options and other ways to start</summary>

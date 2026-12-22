@@ -1,5 +1,12 @@
 export type FastStartSource = "template" | "existing" | "blank" | "ai" | "pdf";
 
+export const TASK_BOOK_IMPORT_HREF = "/task-books/fast-start?import=1";
+
+/** Only an explicit import entry selects file import; other links retain the template default. */
+export function initialFastStartSource(search: string): FastStartSource {
+  return new URLSearchParams(search).get("import") === "1" ? "pdf" : "template";
+}
+
 export type FastStartInput = {
   source: FastStartSource;
   title?: string;

@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { blankDraftSections, fastStartErrors, MAX_TASK_BOOK_PDF_BYTES } from "./taskbook-fast-start";
+import { blankDraftSections, fastStartErrors, initialFastStartSource, TASK_BOOK_IMPORT_HREF, MAX_TASK_BOOK_PDF_BYTES } from "./taskbook-fast-start";
 
 describe("guided Task Book creation", () => {
+  it("opens file import from onboarding without changing the normal starter default", () => {
+    const url = new URL(TASK_BOOK_IMPORT_HREF, "https://example.test");
+    expect(url.pathname).toBe("/task-books/fast-start");
+    expect(initialFastStartSource(url.search)).toBe("pdf");
+    expect(initialFastStartSource("?starter=existing-starter")).toBe("template");
+    expect(initialFastStartSource("?import=0")).toBe("template");
+    expect(initialFastStartSource("?import=1&starter=existing-starter")).toBe("pdf");
+    expect(initialFastStartSource("")).toBe("template");
+  });
   it("requires a chosen starter and a meaningful title", () => {
     expect(fastStartErrors({ source: "template", title: "", starterId: "" })).toHaveLength(2);
     expect(fastStartErrors({ source: "template", title: "Pumper qualification", starterId: "starter" })).toEqual([]);

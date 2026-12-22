@@ -3,7 +3,7 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
-import { blankDraftSections, fastStartErrors, type FastStartSource } from "@/lib/taskbook-fast-start";
+import { blankDraftSections, fastStartErrors, initialFastStartSource, type FastStartSource } from "@/lib/taskbook-fast-start";
 import { Button, Card, Field, Flash, Input, PageHeader, TextArea } from "@/components/ui";
 
 type Starter = { id: string; title: string; description: string; category: string; sectionCount: number; requirementCount: number };
@@ -47,11 +47,14 @@ export default function FastStartPage() {
   const [loadingError, setLoadingError] = useState("");
 
   useEffect(() => {
+    const search = window.location.search;
+    const initialSource = initialFastStartSource(search);
+    if (initialSource === "pdf") setSource("pdf");
     Promise.all([api<Starter[]>("task-books/starters"), api<Book[]>("task-books")])
       .then(([available, department]) => {
         setStarters(available);
         setBooks(department);
-        const requestedId = new URLSearchParams(window.location.search).get("starter") || "";
+        const requestedId = initialSource === "pdf" ? "" : new URLSearchParams(search).get("starter") || "";
         const requested = available.find((item) => item.id === requestedId);
         if (requested) {
           setSource("template");
@@ -145,7 +148,7 @@ export default function FastStartPage() {
         </button>)}
       </div>
     </Card>
-    <Card className="max-w-4xl p-5"><h2 className="display text-xl font-bold">{source === "template" ? "Choose a Task Book template" : "Prepare your Task Book draft"}</h2>
+    <Card className="max-w-4xl p-5"><h2 className="display text-xl font-bold">{source === "template" ? "Choose a Task Book template" : source === "pdf" ? "Import your existing Task Book" : "Prepare your Task Book draft"}</h2>
       {source === "template" ? <div className="mt-4 space-y-3"><p className="text-sm text-navy-600">Select a starter. Its sections and requirements are copied into a new editable version.</p>{starters.length ? <div className="grid gap-2 md:grid-cols-2">{starters.map((item) => <button key={item.id} type="button" aria-pressed={starterId === item.id} onClick={() => { setStarterId(item.id); setTitle(item.title); setDescription(item.description); setCategory(item.category); }} className={`rounded-lg border p-3 text-left ${starterId === item.id ? "border-fire bg-fire-soft" : "border-navy-200"}`}><span className="block font-semibold">{item.title}</span><span className="mt-1 block text-xs text-navy-600">{item.sectionCount} sections · {item.requirementCount} requirements</span></button>)}</div> : <p className="text-sm text-navy-500">No starter templates loaded. Check the error above or choose another method.</p>}</div> : null}
       {source === "existing" ? <div className="mt-4 space-y-2">{books.length ? books.map((item) => <button key={item.id} type="button" aria-pressed={existingId === item.id} onClick={() => setExistingId(item.id)} className={`block w-full rounded-lg border p-3 text-left ${existingId === item.id ? "border-fire bg-fire-soft" : "border-navy-200"}`}><span className="font-semibold">{item.title}</span><span className="ml-2 text-xs text-navy-500">v{item.version} · {item.status}</span></button>) : <p className="text-sm text-navy-500">No department books are available to copy.</p>}<p className="text-sm text-navy-600">The original and all existing assignments remain unchanged. Rename the copy in the editor.</p></div> : null}
       {(source === "template" || source === "blank") ? <div className="mt-4 space-y-4">
@@ -156,8 +159,8 @@ export default function FastStartPage() {
         {source === "blank" ? <><Field label="Sections · one per line"><TextArea value={sectionTitles} onChange={(event) => setSectionTitles(event.target.value)} rows={4}/></Field><Field label="First-section requirements · one per line" hint="Optional; add or edit instructions and evaluation criteria in the next step."><TextArea value={requirements} onChange={(event) => setRequirements(event.target.value)} rows={6} placeholder="Inspect PPE\nComplete daily apparatus check"/></Field></> : null}
       </div> : null}
       {source === "ai" ? <div className="mt-4"><Field label="Describe your Task Book" hint="Specify audience, duration, skills and local requirements. Review AI output before publishing."><TextArea value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={8} placeholder="Create a 6-month probationary firefighter Task Book with station orientation, PPE, hose and EMS skills."/></Field></div> : null}
-      {source === "pdf" ? <div className="mt-4 space-y-4"><Field label="Existing Task Book file" hint="PDF, Word (.docx), Excel (.xlsx), CSV, TXT, or Markdown. Maximum 4 MB. AI imports require configuration and human review."><Input type="file" accept=".pdf,.docx,.xlsx,.csv,.txt,.md" onChange={(event: ChangeEvent<HTMLInputElement>) => setPdf(event.target.files?.[0] || null)}/></Field>{pdf ? <p className="text-sm text-navy-600">Selected: {pdf.name} · {(pdf.size / 1024 / 1024).toFixed(1)} MB</p> : null}<Field label="Import instructions (optional)"><TextArea value={notes} onChange={(event) => setNotes(event.target.value)} rows={4} placeholder="Preserve our existing section order and evaluator checklists."/></Field></div> : null}
-      <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-navy-100 pt-4"><Button disabled={busy} onClick={() => void create()}>{busy ? "Creating draft…" : source === "existing" ? "Copy & review" : "Continue to requirements"}</Button><span className="text-xs text-navy-500">Your draft will autosave in the builder. Nothing is assigned until you publish and choose members.</span></div>
+      {source === "pdf" ? <div className="mt-4 space-y-4"><Field label="Existing Task Book file" hint="PDF, Word (.docx), Excel (.xlsx), CSV, TXT, or Markdown. Maximum 4 MB. AI imports require configuration and human review. Remove personal and confidential information before uploading."><Input type="file" accept=".pdf,.docx,.xlsx,.csv,.txt,.md" onChange={(event: ChangeEvent<HTMLInputElement>) => setPdf(event.target.files?.[0] || null)}/></Field>{pdf ? <p className="text-sm text-navy-600">Selected: {pdf.name} · {(pdf.size / 1024 / 1024).toFixed(1)} MB</p> : null}<Field label="Import instructions (optional)"><TextArea value={notes} onChange={(event) => setNotes(event.target.value)} rows={4} placeholder="Preserve our existing section order and evaluator checklists."/></Field></div> : null}
+      <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-navy-100 pt-4"><Button disabled={busy} onClick={() => void create()}>{busy ? "Creating draft…" : source === "existing" ? "Copy & review" : source === "pdf" ? "Import & review draft" : "Continue to requirements"}</Button><span className="text-xs text-navy-500">Your draft will autosave in the builder. Nothing is assigned until you publish and choose members.</span></div>
     </Card>
   </div>;
 }
