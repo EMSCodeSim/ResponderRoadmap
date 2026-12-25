@@ -22,6 +22,20 @@ const TEST_COPY = {
   submit: "Request department access",
 } as const;
 
+const GUIDED_SETUP_COPY = {
+  kicker: "Optional guided setup",
+  title: "Get help setting up your department.",
+  intro: "Already planning to use digital Task Books? If you would like help getting started, share your department information and we will follow up. You can also create your free department account without waiting.",
+  completeTitle: "Guided setup request received.",
+  completeBody: "We will follow up about setting up your department. You can create your free account now if you haven't already.",
+  formKicker: "Guided department setup",
+  formTitle: "Request setup help",
+  formIntro: "Tell us who to contact and what your department needs.",
+  intentQuestion: "Is your department considering using Responder Roadmap?",
+  consent: "Yes, contact me about department setup.",
+  submit: "Request setup help",
+} as const;
+
 type InterestPayload = {
   name: FormDataEntryValue | null;
   email: FormDataEntryValue | null;
@@ -35,6 +49,8 @@ type InterestPayload = {
 };
 
 export function DepartmentInterestForm({ source }: { source: string }) {
+  const guided = source === "digital-task-books";
+  const copy = guided ? GUIDED_SETUP_COPY : TEST_COPY;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [complete, setComplete] = useState(false);
@@ -116,10 +132,11 @@ export function DepartmentInterestForm({ source }: { source: string }) {
 
       <main className="mx-auto grid max-w-5xl gap-10 px-5 py-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-start lg:py-16">
         <section>
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-fire">{TEST_COPY.kicker}</p>
-          <h1 className="display mt-3 text-5xl font-bold leading-[0.98]">{TEST_COPY.title}</h1>
-          <p className="mt-5 text-lg text-white/70">{TEST_COPY.intro}</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-fire">{copy.kicker}</p>
+          <h1 className="display mt-3 text-5xl font-bold leading-[0.98]">{copy.title}</h1>
+          <p className="mt-5 text-lg text-white/70">{copy.intro}</p>
 
+          {guided ? <Link href="/register?source=digital-task-books" className="mt-6 inline-flex min-h-11 items-center rounded-md bg-fire px-5 text-sm font-bold hover:bg-fire-dark">Start free with up to 5 members</Link> : null}
           <div className="mt-6 rounded-lg border border-fire/30 bg-fire/10 p-4">
             <div className="text-sm font-semibold text-white">Questions or need more information?</div>
             <p className="mt-1 text-sm text-white/70">
@@ -134,8 +151,8 @@ export function DepartmentInterestForm({ source }: { source: string }) {
           {complete ? (
             <div className="py-8 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-ok-soft text-2xl font-bold text-ok">✓</div>
-              <h2 className="display mt-4 text-3xl font-bold">{TEST_COPY.completeTitle}</h2>
-              <p className="mx-auto mt-2 max-w-md text-navy-600">{TEST_COPY.completeBody}</p>
+              <h2 className="display mt-4 text-3xl font-bold">{copy.completeTitle}</h2>
+              <p className="mx-auto mt-2 max-w-md text-navy-600">{copy.completeBody}</p>
 
               {error ? <div className="mx-auto mt-4 max-w-md rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">{error}</div> : null}
 
@@ -154,6 +171,7 @@ export function DepartmentInterestForm({ source }: { source: string }) {
                   {walkthroughRequested ? "Walkthrough Requested" : walkthroughBusy ? "Requesting…" : "Request 15-Min Walkthrough"}
                 </Button>
               </div>
+              {guided ? <Link href="/register?source=digital-task-books" className="mt-5 inline-flex min-h-11 items-center justify-center rounded-md bg-fire px-5 text-sm font-bold text-white hover:bg-fire-dark">Create free account</Link> : null}
               <div className="mx-auto mt-3 max-w-md">
                 <Link href="/" className="inline-flex min-h-10 items-center justify-center px-4 text-sm font-semibold text-navy-600 hover:text-navy-900">
                   Back to ResponderRoadmap
@@ -163,9 +181,9 @@ export function DepartmentInterestForm({ source }: { source: string }) {
           ) : (
             <form onSubmit={submit} className="space-y-4">
               <div>
-                <div className="kicker">{TEST_COPY.formKicker}</div>
-                <h2 className="display mt-1 text-3xl font-bold">{TEST_COPY.formTitle}</h2>
-                <p className="mt-1 text-sm text-navy-500">{TEST_COPY.formIntro}</p>
+                <div className="kicker">{copy.formKicker}</div>
+                <h2 className="display mt-1 text-3xl font-bold">{copy.formTitle}</h2>
+                <p className="mt-1 text-sm text-navy-500">{copy.formIntro}</p>
               </div>
 
               {error ? <div className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">{error}</div> : null}
@@ -196,7 +214,7 @@ export function DepartmentInterestForm({ source }: { source: string }) {
               </div>
 
               <fieldset>
-                <legend className="mb-2 text-sm font-semibold text-navy-800">{TEST_COPY.intentQuestion}</legend>
+                <legend className="mb-2 text-sm font-semibold text-navy-800">{copy.intentQuestion}</legend>
                 <div className="grid grid-cols-2 gap-3">
                   <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-navy-200 px-3 text-sm font-semibold hover:bg-navy-50">
                     <input type="radio" name="buyingIntent" value="YES" required /> Yes
@@ -213,7 +231,7 @@ export function DepartmentInterestForm({ source }: { source: string }) {
 
               <label className="flex items-start gap-3 rounded-md bg-navy-50 p-3 text-sm text-navy-700">
                 <input name="consent" type="checkbox" required className="mt-1" />
-                <span>{TEST_COPY.consent}</span>
+                <span>{copy.consent}</span>
               </label>
 
               <Button type="submit" disabled={submitting} className="w-full">
