@@ -38,8 +38,8 @@ export default function Page() {
       <main>
         <section className="mx-auto max-w-6xl px-5 py-8 sm:py-20">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-fire">Digital Firefighter Task Books · Fire Department Training Tracking</p>
-          <h1 className="display mt-3 max-w-5xl text-4xl font-bold leading-[1.05] sm:text-6xl sm:leading-[0.98]">Digital firefighter Task Books from assignment to sign-off</h1>
-          <p className="mt-4 max-w-3xl text-base leading-7 sm:mt-6 sm:text-lg sm:leading-8 text-white/70">Responder Roadmap gives Fire & EMS Training Officers one clear workflow to assign requirements, support training, document human evaluation, track qualifications, and identify what the department should work on next.</p>
+          <h1 className="display mt-3 max-w-5xl text-3xl font-bold leading-[1.05] min-[375px]:text-4xl sm:text-6xl sm:leading-[0.98]">Digital firefighter Task Books from assignment to sign-off</h1>
+          <p className="mt-4 max-w-3xl text-base leading-7 sm:mt-6 sm:text-lg sm:leading-8 text-white/70">Assign Task Books, track training, document evaluator sign-offs, and see qualifications and training gaps in one workflow built for Fire & EMS Training Officers.</p>
           <div className="mt-6 flex flex-wrap gap-3 sm:mt-8">
             <TrackedLink href="/register?source=digital-task-books" event="signup_clicked" className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-fire px-5 py-2 sm:w-auto text-center text-sm font-bold hover:bg-fire-dark">Start free with up to 5 members</TrackedLink>
             <Link href="/demo" className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-white/20 px-5 py-2 sm:w-auto text-center text-sm font-semibold hover:bg-white/10">Try the department demo</Link>
