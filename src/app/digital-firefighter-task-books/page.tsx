@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BrandLockup } from "@/components/brand";
+import { TrackedLink } from "@/components/marketing/TrackedLink";
 
 export const metadata: Metadata = {
   title: "Digital Firefighter Task Book Software",
@@ -40,9 +41,10 @@ export default function Page() {
           <h1 className="display mt-3 max-w-5xl text-5xl font-bold leading-[0.98] sm:text-6xl">Digital firefighter Task Books from assignment to sign-off</h1>
           <p className="mt-6 max-w-3xl text-lg leading-8 text-white/70">Responder Roadmap gives Fire & EMS Training Officers one clear workflow to assign requirements, support training, document human evaluation, track qualifications, and identify what the department should work on next.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/demo" className="inline-flex min-h-11 items-center rounded-md bg-fire px-5 text-sm font-bold hover:bg-fire-dark">Try the department demo</Link>
-            <Link href="/department-interest?source=digital-task-books" className="inline-flex min-h-11 items-center rounded-md border border-white/20 px-5 text-sm font-semibold hover:bg-white/10">Use It With My Department</Link>
+            <TrackedLink href="/register?source=digital-task-books" event="signup_clicked" className="inline-flex min-h-11 items-center justify-center rounded-md bg-fire px-5 py-2 text-center text-sm font-bold hover:bg-fire-dark">Start free with up to 5 members</TrackedLink>
+            <Link href="/demo" className="inline-flex min-h-11 items-center justify-center rounded-md border border-white/20 px-5 py-2 text-center text-sm font-semibold hover:bg-white/10">Try the department demo</Link>
           </div>
+          <p className="mt-3 text-sm text-white/70">No credit card required. Prefer help getting started? <Link href="/department-interest?source=digital-task-books" className="inline-flex min-h-11 items-center font-semibold text-white underline underline-offset-4 hover:text-fire">Request guided setup</Link>.</p>
           <p className="mt-5 max-w-3xl text-sm text-white/50">Works alongside your existing RMS or records process. Responder Roadmap manages the training and evaluation workflow; your department keeps control of its official records policy.</p>
         </section>
 

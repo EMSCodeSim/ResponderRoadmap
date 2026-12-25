@@ -28,7 +28,7 @@ describe("marketing analytics", () => {
 });
 
 it("keeps department attribution limited to supported sources", () => {
-  for (const source of ["homepage", "task-book-demo", "pricing", "starter-kit-2027", "ems-ce-planner-2027"]) {
+  for (const source of ["homepage", "task-book-demo", "pricing", "starter-kit-2027", "ems-ce-planner-2027", "digital-task-books"]) {
     expect(acquisitionSource(source)).toBe(source);
   }
   expect(acquisitionSource("arbitrary input")).toBeNull();
