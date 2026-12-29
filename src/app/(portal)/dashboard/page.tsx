@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { ShiftTrainingProgress } from "@/components/shift-training-progress";
+import { IsoTrainingReadinessCard } from "@/components/iso-training-readiness";
 import type { TrainingProgressMember } from "@/lib/shift-training-progress";
 import { Badge, Button, Card, Input, PageHeader, ProgressBar, Select } from "@/components/ui";
 import { relativeTime } from "@/lib/dates";
@@ -320,6 +321,8 @@ function TrainingOfficerHome({ data, workQueue, queueStatus, retry }: { data: Da
       <ShiftTrainingProgress rows={trainingAnalysis.report?.allRows} year={trainingAnalysis.report?.year} failed={trainingAnalysis.failed} retry={trainingAnalysis.retry} />
       <ShiftTrainingHours />
     </section> : null}
+
+    {data.canViewTrainingReports ? <IsoTrainingReadinessCard /> : null}
 
     {data.memberProgress ? <PeopleToFollowUp rows={data.memberProgress} /> : null}
 

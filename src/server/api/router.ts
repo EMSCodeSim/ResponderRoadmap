@@ -11,6 +11,7 @@ import * as skillEvidenceEquivalencies from "@/server/services/skill-evidence-eq
 import * as credentials from "@/server/services/credentials";
 import * as dashboard from "@/server/services/dashboard";
 import * as reports from "@/server/services/reports";
+import { isoTrainingReadinessReport } from "@/server/services/iso-training-readiness";
 import * as department from "@/server/services/department";
 import * as memberApp from "@/server/services/memberApp";
 import * as inbox from "@/server/services/inbox";
@@ -632,6 +633,9 @@ export async function handleApi(req: Request, path: string[]) {
     }
     if (method === "GET" && match(path, "reports/training-sheets")) {
       return jsonOk(await reports.listTrainingSheetBatches(ctx));
+    }
+    if (method === "GET" && match(path, "reports/iso-training-readiness")) {
+      return jsonOk(await isoTrainingReadinessReport(ctx, q.period));
     }
     if (method === "GET" && match(path, "reports/training-hours")) {
       return jsonOk(await reports.trainingHoursReport(ctx, q.year));
