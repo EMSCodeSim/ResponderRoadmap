@@ -41,8 +41,8 @@ HOMEPAGE_HTML=$(curl -fsS "$BASE/")
 SITEMAP=$(curl -fsS "$BASE/sitemap.xml")
 ROBOTS=$(curl -fsS "$BASE/robots.txt")
 grep -Fq 'Sitemap: https://responderroadmap.com/sitemap.xml' <<< "$ROBOTS"
-if grep -Fq '/department-interest' <<< "$SITEMAP"; then echo 'Noindex form in sitemap'; exit 1; fi
-for SLUG in pricing demo digital-firefighter-task-books training-captain-software fire-department-training-tracker probationary-firefighter-task-book firefighter-career-record-app ems-career-log-app ems-training-tracker; do
+if grep -Eq '/department-interest|/pricing' <<< "$SITEMAP"; then echo 'Hidden access or pricing page in sitemap'; exit 1; fi
+for SLUG in demo digital-firefighter-task-books training-captain-software fire-department-training-tracker probationary-firefighter-task-book firefighter-career-record-app ems-career-log-app ems-training-tracker; do
   URL="https://responderroadmap.com/$SLUG"
   grep -Fq "<loc>$URL</loc>" <<< "$SITEMAP" || { echo "Missing sitemap URL $URL"; exit 1; }
   grep -Fq "href=\"/$SLUG\"" <<< "$HOMEPAGE_HTML" || { echo "Missing homepage link to $SLUG"; exit 1; }
@@ -66,23 +66,21 @@ ok 'homepage department tools and personal career records'
 ok 'homepage public support email and subject'
 ok 'homepage Training Officer positioning without embedded pricing'
 grep -Fq 'href="/register?source=homepage"' <<< "$HOMEPAGE_VISIBLE" || { echo 'Missing free signup'; exit 1; }
-grep -Fq 'href="/pricing"' <<< "$HOMEPAGE_VISIBLE" || { echo 'Missing pricing link'; exit 1; }
-for PAGE in "$BASE/" "$BASE/demo" "$BASE/login" "$BASE/department-interest"; do
-  HTML=$(curl -fsS "$PAGE")
+if grep -Eq 'href="/pricing"|>Pricing<' <<< "$HOMEPAGE_VISIBLE"; then echo 'Public pricing link present'; exit 1; fi
+if grep -Fq 'https://responderroadmap.com/pricing' <<< "$HOMEPAGE_HTML"; then echo 'Retired pricing URL in homepage data'; exit 1; fi
+for PAGE in "$BASE/" "$BASE/demo" "$BASE/login" "$BASE/department-interest" "$BASE/register" "$BASE/ems-training-tracker" "$BASE/pricing"; do
+  HTML=$(curl -fsSL "$PAGE")
   VISIBLE=$(printf '%s' "$HTML" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')
-  MATCH=$(echo "$VISIBLE" | grep -oE '\$[0-9][^<]{0,60}' | head -n 1 || true)
+  MATCH=$(echo "$VISIBLE" | grep -oE '\$[0-9][^<]{0,60}|Annual department pricing|View annual pricing|Department plans and pricing' | head -n 1 || true)
   if [[ -n "$MATCH" ]]; then
     echo "Public pricing content found at $PAGE: $MATCH"
     exit 1
   fi
 done
-ok 'no embedded rates outside registration or pricing'
-TESTING=$(curl -fsS "$BASE/pricing")
-TESTING_VISIBLE=$(printf '%s' "$TESTING" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')
-for TERM in 'Annual department pricing' '6–25' '26–50' '51–100' '101–200' '$299' '$499' '$799' '$1,299' 'Create Free Account'; do
-  grep -Fq "$TERM" <<< "$TESTING_VISIBLE" || { echo "Missing pricing content: $TERM"; exit 1; }
-done
-ok 'annual pricing and signup are visible'
+ok 'no embedded rates on public or registration pages'
+PRICING_REDIRECT=$(curl -sS -o /dev/null -w '%{redirect_url}' "$BASE/pricing")
+[[ "$PRICING_REDIRECT" == "$BASE/register?source=pricing" ]] || { echo "Unexpected pricing redirect: $PRICING_REDIRECT"; exit 1; }
+ok 'old pricing URL redirects to registration'
 INTEREST=$(curl -fsS "$BASE/department-interest")
 INTEREST_VISIBLE=$(printf '%s' "$INTEREST" | perl -0777 -pe 's/<script\b[^>]*>.*?<\/script>//sg')
 echo "$INTEREST_VISIBLE" | grep -q 'Request department testing' || { echo 'Department test access form missing'; exit 1; }

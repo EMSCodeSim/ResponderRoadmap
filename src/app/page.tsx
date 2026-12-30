@@ -19,7 +19,6 @@ export default async function HomePage() {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     name: "Responder Roadmap",
-    offers: { "@type": "Offer", price: "0", priceCurrency: "USD", name: "Free for up to five active members", url: "https://responderroadmap.com/pricing" },
     url: "https://responderroadmap.com/",
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",

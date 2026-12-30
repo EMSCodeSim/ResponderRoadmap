@@ -18,7 +18,6 @@ export function LandingPage() {
           <a href="#training">Training Sheets</a>
           <a href="#platform">Department tools</a>
           <a href="#views">Mobile app</a>
-          <a href="/pricing">Pricing</a>
         </nav>
         <a href="/login">Log in</a>
       </header>
@@ -36,7 +35,6 @@ export function LandingPage() {
             <p className={styles.free}>Free for up to five active members. No credit card required.</p>
             <div className={styles.shortcuts}>
               <TrackedLink href="/demo" event="homepage_demo_clicked">Try the department demo</TrackedLink>
-              <a href="/pricing">Pricing</a>
               <TrackedLink href={HOMEPAGE_APP_STORE_URL} event="homepage_iphone_app_clicked">
                 Get the iPhone app
               </TrackedLink>
@@ -156,7 +154,6 @@ export function LandingPage() {
       <footer className={styles.wrap}>
         <strong>Responder Roadmap</strong>
         <TrackedLink href="/register?source=homepage" event="signup_clicked">Department registration</TrackedLink>
-        <a href="/pricing">Pricing</a>
         <a href="mailto:EMSCodeSim@gmail.com?subject=%5BResponder%20Roadmap%5D%20Support">EMSCodeSim@gmail.com</a>
       </footer>
     </div>
