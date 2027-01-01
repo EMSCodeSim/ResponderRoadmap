@@ -26,7 +26,7 @@ export default function Page() {
     related={[
       { href: "/demo#training", label: "Try the evaluator dashboard" },
       { href: "/ems-career-log-app", label: "Personal EMT and paramedic logs" },
-      { href: "/pricing", label: "Department plans and pricing" },
+      { href: "/register", label: "Create a free department account" },
     ]}
   />;
 }
