@@ -86,7 +86,7 @@ try {
   await card.getByLabel('Reporting month').selectOption(period);
   await card.getByText(/Approved Training Sheets with present attendance/).waitFor();
   await card.getByText('Review member progress',{exact:true}).click();
-  const row=card.locator('li').filter({has:card.getByRole('link',{name:'Fictional ISO QA Student',exact:true})}).first();
+  const row=card.locator('li').filter({has:page.getByRole('link',{name:'Fictional ISO QA Student',exact:true})}).first();
   await row.getByText('2 / 16 h',{exact:true}).waitFor();
   assert.match(await card.innerText(),/not official ISO credit/);
   for (const width of [390,1440]) {
