@@ -8,7 +8,6 @@ import { BrandMark } from "@/components/brand";
 import { Button, Field, Flash, Input, Select } from "@/components/ui";
 import { isOpenAccountCreationAvailable } from "@/lib/account-access";
 import { acquisitionSource } from "@/lib/acquisition";
-import { DepartmentRates } from "@/components/marketing/PricingTiers";
 
 function RegisterContent() {
   const router = useRouter();
@@ -72,10 +71,8 @@ function RegisterContent() {
     }
   }
 
-  const showRates = openAccountCreation && !invitationToken && !joinCode && !pendingDepartment;
-
   return (
-    <div className={showRates ? "flex min-h-screen flex-col items-center justify-center gap-6 bg-canvas px-4 py-8 sm:px-6 lg:flex-row lg:items-start lg:py-12" : "flex min-h-screen items-center justify-center bg-canvas px-6 py-12"}>
+    <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12 sm:px-6">
       <div id="create-department" className="card w-full max-w-md scroll-mt-5 p-6">
         <Link href="/" className="mb-4 inline-block">
           <BrandMark size={56} alt="ResponderRoadmap" />
@@ -137,7 +134,6 @@ function RegisterContent() {
             <div className="kicker">Free account creation</div>
             <h1 className="display mt-1 text-4xl font-bold">Create your department account</h1>
             <p className="mt-3 text-sm text-navy-500">Create a department account free for up to five active members. No credit card is required.</p>
-            <a href="#department-pricing" className="mt-2 inline-block text-sm font-semibold text-fire underline lg:hidden">View annual pricing for 6–200 members ↓</a>
             <form onSubmit={onSubmit} className="mt-6 space-y-4">
               <Flash message={error} tone="danger" />
               <Field label="Organization or department name"><Input value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} minLength={2} maxLength={180} required placeholder="Your fire department or training company" /></Field>
@@ -146,6 +142,9 @@ function RegisterContent() {
               <Field label="Password" hint="At least 8 characters."><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required autoComplete="new-password" /></Field>
               <Button type="submit" className="w-full" disabled={busy}>{busy ? "Creating…" : "Create free account"}</Button>
             </form>
+            <div className="mt-5 border-t border-navy-200 pt-5 text-sm text-navy-600">
+              <p>Need access for a larger department? <Link href="/department-interest?source=department-registration" className="font-semibold text-fire underline">Request department testing</Link>.</p>
+            </div>
             <div className="mt-5 border-t border-navy-200 pt-5 text-sm text-navy-600">
               <p className="font-semibold">Joining an existing department?</p>
               <p className="mt-1">Members use their department invitation or join code. Creating a new organization does not grant access to any existing department.</p>
@@ -157,7 +156,6 @@ function RegisterContent() {
           </>
         )}
       </div>
-      {showRates && <DepartmentRates signup />}
     </div>
   );
 }
