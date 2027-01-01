@@ -101,6 +101,7 @@ jobs:
             exit 1
           fi
           node scripts/test-starter-kit-activation.mjs
+          node scripts/test-iso-training-readiness.mjs
           BASE_URL=http://127.0.0.1:3000 bash scripts/smoke-http.sh
           BASE_URL=http://127.0.0.1:3000 bash scripts/smoke-training-workflows.sh
           BASE_URL=http://127.0.0.1:3000 bash scripts/smoke-class-results.sh
